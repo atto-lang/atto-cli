@@ -85,7 +85,7 @@ mod tests {
         if cancel.load(Ordering::Acquire) { return Err(Failure::Cancelled); }
         let executable = std::env::current_exe().map_err(|_| Failure::Spawn)?;
         let mut child = Command::new(executable)
-            .args(["--exact", "native_process::tests::fixture_child", "--nocapture", "--test-threads=1"])
+            .args(["--exact", "native_process::tests::fixture_child", "--ignored", "--nocapture", "--test-threads=1"])
             .env_clear().env("ATTOC_SYNTHETIC_FIXTURE", mode)
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .spawn().map_err(|_| Failure::Spawn)?;
@@ -98,9 +98,10 @@ mod tests {
         let result = collect(&mut child, &rx, budget, timeout, cancel);
         drop(rx); // release a reader blocked on bounded channel send
         let stopped = if result.is_err() { terminate(&mut child) } else { Ok(()) };
-        // Only join after successful collection; on a failure the fixed direct
-        // child's readers will observe closed pipes or the dropped receiver.
-        if result.is_ok() {
+        // The fixed child has no descendants. After successful termination,
+        // readers see closed pipes or the dropped receiver; do not join on a
+        // failed kill because a live process may hold the pipes.
+        if stopped.is_ok() {
             out_thread.join().map_err(|_| Failure::Pipe)?;
             err_thread.join().map_err(|_| Failure::Pipe)?;
         }
@@ -109,6 +110,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "internal subprocess fixture; invoked explicitly by supervisor tests"]
     fn fixture_child() {
         let Ok(mode) = std::env::var("ATTOC_SYNTHETIC_FIXTURE") else { return; };
         match mode.as_str() {
