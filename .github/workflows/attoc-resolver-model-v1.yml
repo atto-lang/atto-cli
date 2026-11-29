@@ -35,3 +35,6 @@ jobs:
           rustc --version
           rustc --edition=2021 --test -O crates/oreslang-compiler-client/src/resolver.rs -o /tmp/attoc-resolver-tests
           /tmp/attoc-resolver-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/check_adapter.rs -o /tmp/attoc-adapter-tests
+          /tmp/attoc-adapter-tests
+          node tools/attoc-resolver-publication-model-v1.mjs

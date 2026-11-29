@@ -1,3 +1,4 @@
+pub mod check_adapter;
 pub mod resolver;
 
 use oreslang_protocol::{Diagnostic, DiagnosticRange, DiagnosticSeverity};
