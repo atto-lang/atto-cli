@@ -31,6 +31,8 @@ enum Command {
     Test(TestArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
     Coverage(CoverageArgs),
+    /// Query compiler-native static and runtime semantic indexes.
+    Index(CoverageArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -484,6 +486,7 @@ fn main() -> ExitCode {
         Command::Run(args) => run(args),
         Command::Test(args) => test(args),
         Command::Coverage(args) => coverage(args),
+        Command::Index(args) => extension(args, "index", "ATTO_INDEX_CLI", "ATTO_INDEX_DISPATCH_ACTIVE"),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
@@ -625,22 +628,26 @@ fn test(args: TestArgs) -> ExitCode {
 }
 
 fn coverage(args: CoverageArgs) -> ExitCode {
+    extension(args, "coverage", "ATTO_COVERAGE_CLI", "ATTO_COVERAGE_DISPATCH_ACTIVE")
+}
+
+fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &str) -> ExitCode {
     // Separate executable, not a shell or sourced project script. Keep its
     // command parser authoritative and preserve stdio (including MCP).
-    if std::env::var_os("ATTO_COVERAGE_DISPATCH_ACTIVE").is_some() {
-        eprintln!("atto coverage: recursive extension dispatch refused");
+    if std::env::var_os(active_env).is_some() {
+        eprintln!("atto {tool}: recursive extension dispatch refused");
         return ExitCode::from(2);
     }
-    let configured = std::env::var_os("ATTO_COVERAGE_CLI");
+    let configured = std::env::var_os(override_env);
     let mut candidates = Vec::<OsString>::new();
     if let Some(path) = configured.as_ref() {
         if path.is_empty() {
-            eprintln!("atto coverage: ATTO_COVERAGE_CLI must not be empty");
+            eprintln!("atto {tool}: {override_env} must not be empty");
             return ExitCode::from(2);
         }
         candidates.push(path.clone());
     } else {
-        let name = format!("atto-coverage{}", std::env::consts::EXE_SUFFIX);
+        let name = format!("atto-{tool}{}", std::env::consts::EXE_SUFFIX);
         if let Ok(current) = std::env::current_exe() {
             if let Some(dir) = current.parent() {
                 candidates.push(dir.join(&name).into_os_string());
@@ -652,7 +659,7 @@ fn coverage(args: CoverageArgs) -> ExitCode {
         let mut command = std::process::Command::new(&executable);
         command
             .args(&args.args)
-            .env("ATTO_COVERAGE_DISPATCH_ACTIVE", "1");
+            .env(active_env, "1");
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
@@ -662,12 +669,12 @@ fn coverage(args: CoverageArgs) -> ExitCode {
                 continue
             }
             Err(error) => {
-                eprintln!("atto coverage: cannot launch coverage extension: {error}");
+                eprintln!("atto {tool}: cannot launch {tool} extension: {error}");
                 return ExitCode::from(2);
             }
         }
     }
-    eprintln!("atto coverage: coverage extension not installed; install the matching toolchain component or set ATTO_COVERAGE_CLI");
+    eprintln!("atto {tool}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
 }
 

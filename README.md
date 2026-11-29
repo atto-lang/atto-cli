@@ -75,3 +75,5 @@ missing or interrupted extension is inconclusive (exit 2). No fallback from a
 broken explicit override. Examples: `atto coverage list-maps runtime.sqlite`,
 `atto coverage mcp runtime.sqlite`. Bare `atto coverage` is forwarded; the
 full compile/test workflow remains pending backend support.
+
+The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`, a sibling binary, or PATH. Both commands support the local web console (`serve`) in their respective installed extensions. No web or SQLite dependencies are linked into guest programs.

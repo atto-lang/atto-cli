@@ -51,7 +51,7 @@ fn forwards_empty_and_opaque_args_preserves_exit_and_stdio() {
         assert_eq!(out.status.code(), Some(7), "{out:?}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), expected);
     }
-    fs::write(&script, "#!/bin/sh\nkill -TERM $\n").unwrap();
+    fs::write(&script, "#!/bin/sh\nkill -TERM $$\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_atto"))
         .arg("coverage")
         .env("ATTO_COVERAGE_CLI", &script)
