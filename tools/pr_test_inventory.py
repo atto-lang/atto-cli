@@ -141,6 +141,7 @@ def main():
     p.add_argument('tree')
     p.add_argument('definitions')
     p.add_argument('--receipts')
+    p.add_argument('--bound-policy', action='store_true')
     p.add_argument('--map-id')
     p.add_argument('--artifact-sha256')
     a = p.parse_args()
@@ -158,10 +159,15 @@ def main():
             return result
         return json.loads(b, object_pairs_hook=unique)
     expected = inventory(a.repo,a.tree,load(a.definitions))
-    if a.receipts is not None:
+    if a.bound_policy:
+        if a.receipts is not None:
+            p.error('--bound-policy and --receipts are exclusive')
+        from pr_bound_policy import bound_policy
+        expected = bound_policy(expected,a.map_id,a.artifact_sha256)
+    elif a.receipts is not None:
         expected = review_receipts(expected,a.map_id,a.artifact_sha256,load(a.receipts))
     elif a.map_id is not None or a.artifact_sha256 is not None:
-        p.error('build identities require --receipts')
+        p.error('build identities require --receipts or --bound-policy')
     print(json.dumps(expected,sort_keys=True))
 
 
