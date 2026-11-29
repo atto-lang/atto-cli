@@ -486,7 +486,9 @@ fn main() -> ExitCode {
     // Bypass clap only for this exact subcommand in the first argument position.
     let mut raw = std::env::args_os().skip(1);
     if raw.next().as_deref() == Some(std::ffi::OsStr::new("debugger")) {
-        return debugger(CoverageArgs { args: raw.collect() });
+        return debugger(CoverageArgs {
+            args: raw.collect(),
+        });
     }
     match parse_cli().command {
         Command::Check(args) => check(args),
@@ -642,7 +644,12 @@ fn test(args: TestArgs) -> ExitCode {
 }
 
 fn debugger(args: CoverageArgs) -> ExitCode {
-    extension(args, "debugger", "ATTO_DEBUGGER_CLI", "ATTO_DEBUGGER_DISPATCH_ACTIVE")
+    extension(
+        args,
+        "debugger",
+        "ATTO_DEBUGGER_CLI",
+        "ATTO_DEBUGGER_DISPATCH_ACTIVE",
+    )
 }
 
 fn coverage(args: CoverageArgs) -> ExitCode {
