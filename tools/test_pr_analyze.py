@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from pr_analyze import analyze, source_hashes, strict_json, SIDES
+from pr_analyze import analyze, source_hashes, strict_json, SIDES, fields
 
 
 class AnalysisTests(unittest.TestCase):
@@ -67,6 +67,27 @@ class AnalysisTests(unittest.TestCase):
         for key in original:
             self.cov=copy.deepcopy(original); self.cov[key]='wrong'
             with self.subTest(key=key),self.assertRaises(ValueError):self.run_analysis()
+    def test_identity_product(self):
+        expected={'schema':'atto-pr-coverage-delta-v1','merge_eligible':False,
+            **{k:'a'*64 for k in ('base_map','head_map','base_manifest','head_manifest',
+                'compiler_sha256','config_sha256','base_artifact_sha256','head_artifact_sha256')},
+            'base_tree':'b'*40,'head_tree':'c'*40,'backend':'rs','target':'wasm'}
+        keys=list(expected)
+        checked=0
+        for mask in range(1<<len(keys)):
+            candidate=dict(expected)
+            for i,k in enumerate(keys):
+                if mask & (1<<i): candidate[k]=True if k=='merge_eligible' else 'wrong'
+            if mask:
+                with self.assertRaises(ValueError): fields(candidate,expected)
+            else: fields(candidate,expected)
+            checked+=1
+        self.assertEqual(checked,16384)
+        for k in keys:
+            candidate=dict(expected); del candidate[k]
+            with self.assertRaises(ValueError):fields(candidate,expected)
+        with self.assertRaises(ValueError):fields(dict(expected,merge_eligible=0),expected)
+
     def test_unsupported_tree_and_json(self):
         Path(self.repo,'link').symlink_to('main.atto');self.git('add','link')
         with self.assertRaisesRegex(ValueError,'symlinks'):source_hashes(self.repo,self.git('write-tree'))
