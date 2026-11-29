@@ -57,6 +57,13 @@ class TestContext(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ambiguous merge base"):
             resolve(self.repo, x, y)
 
+    def test_grafted_history_rejected(self):
+        path = os.path.join(self.repo, ".git", "info", "grafts")
+        with open(path, "w", encoding="ascii") as f:
+            f.write(self.b + "\n")
+        with self.assertRaisesRegex(ValueError, "grafted history"):
+            resolve(self.repo, self.b, self.h)
+
     def test_replace_ref_ignored(self):
         self.git("replace", self.b, self.commit("replacement"))
         self.assertEqual(resolve(self.repo, self.b, self.h)["ancestor"]["commit"], self.a)
