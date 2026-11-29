@@ -26,3 +26,6 @@ Run `node tools/attoc-resolver-model-v1.mjs`. Synthetic two-backend, one target 
 3. Exact executable identity, safe argument mapping, recursion prevention, atomic output and stable diagnostics.
 4. Unified attoc binary and installer, retain legacy commands.
 5. Cross-backend actual compilation and execution; strict AOT/zero-GC separately scoped and proven. No silent downgrade.
+
+## Native resolver candidate
+The pure Rust module `crates/oreslang-compiler-client/src/resolver.rs` validates the complete candidate registry, selects by exact target tuple, explicit backend and digest, rejects missing guarantees, and returns a borrowed record. This is not an executable launcher or a receipt verifier. Test coverage includes 3,145,728 bounded configurations, independent bitmask oracle, negative controls and 1,536 portable differential vectors. The JS generator must byte-match the checked-in vectors in CI before Rust tests run. Production Rust test execution remains required before qualification. No driver or backend invocation is wired yet.

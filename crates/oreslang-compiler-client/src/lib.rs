@@ -1,3 +1,5 @@
+pub mod resolver;
+
 use oreslang_protocol::{Diagnostic, DiagnosticRange, DiagnosticSeverity};
 use regex::Regex;
 use std::env;

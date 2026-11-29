@@ -4,6 +4,8 @@ on:
     paths:
       - 'tools/attoc-resolver-model-v1.mjs'
       - '.github/workflows/attoc-resolver-model-v1.yml'
+      - 'tools/attoc-resolver-*-v1.*'
+      - 'crates/oreslang-compiler-client/src/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,3 +30,8 @@ jobs:
           echo "EXACT_SOURCE_TREE=$(git rev-parse 'HEAD^{tree}')"
           node --version
           node tools/attoc-resolver-model-v1.mjs
+          node tools/attoc-resolver-generate-v1.mjs > /tmp/attoc-vectors.tsv
+          cmp /tmp/attoc-vectors.tsv tools/attoc-resolver-vectors-v1.tsv
+          rustc --version
+          rustc --edition=2021 --test -O crates/oreslang-compiler-client/src/resolver.rs -o /tmp/attoc-resolver-tests
+          /tmp/attoc-resolver-tests

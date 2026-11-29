@@ -1,6 +1,6 @@
 // Bounded reference model, not the production attoc resolver or a capability receipt.
 // Run: node tools/attoc-resolver-model-v1.mjs
-function resolve(request, entries) {
+export function resolve(request, entries) {
   const isToken = x => typeof x === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(x);
   const isDigest = x => typeof x === "string" && /^[0-9a-f]{64}$/.test(x);
   const fail = reason => ({status:"rejected",reason});
@@ -69,4 +69,6 @@ function verify() {
   return {states,assertions,status:"PASS_BOUNDED_MODEL_ONLY"};
 }
 
-console.log(JSON.stringify(verify()));
+if (process.argv[1] && import.meta.url === new URL('file:' + process.argv[1]).href) {
+  console.log(JSON.stringify(verify()));
+}
