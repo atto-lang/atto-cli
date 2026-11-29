@@ -16,25 +16,37 @@ const deny=reason=>({status:'DENIED',reason,execution_authorized:false,qualifica
 export function verifyClosure(manifest,files,expectedRoot){
  try{
   if(!hex(expectedRoot)||!exact(manifest,['schema','entries'])||manifest.schema!==1||!Array.isArray(manifest.entries)||manifest.entries.length<1||manifest.entries.length>MAX_FILES||!Array.isArray(files)||files.length!==manifest.entries.length)return deny('shape');
+  const claimed=manifest.entries;
+  if(!Array.isArray(claimed)||claimed.length<1||claimed.length>MAX_FILES||claimed.length!==files.length)return deny('shape');
   const entries=[];let total=0,prev='',compiler=0,loader=0;
-  for(const e of manifest.entries){
-   if(!exact(e,['path','role','sha256','size'])||!pathOK(e.path)||!['compiler','loader','dependency'].includes(e.role)||!hex(e.sha256)||!Number.isSafeInteger(e.size)||e.size<1||e.size>MAX_BYTES||e.path<=prev)return deny('entry');
+  for(let i=0;i<claimed.length;i++){
+   if(i>=MAX_FILES)return deny('shape');
+   const raw=claimed[i];
+   if(!exact(raw,['path','role','sha256','size']))return deny('entry');
+   const {path,role,sha256,size}=raw;
+   const e={path,role,sha256,size};
+   if(!pathOK(e.path)||!['compiler','loader','dependency'].includes(e.role)||!hex(e.sha256)||!Number.isSafeInteger(e.size)||e.size<1||e.size>MAX_BYTES||e.path<=prev)return deny('entry');
    // Prefix conflicts: a file cannot also be a directory (e.g. lib and lib/a).
    if(entries.some(x=>e.path.startsWith(x.path+'/')))return deny('path-prefix');
    prev=e.path;total+=e.size;if(total>MAX_BYTES)return deny('budget');
    if(e.role==='compiler')compiler++;if(e.role==='loader')loader++;
    entries.push({path:e.path,role:e.role,sha256:e.sha256,size:e.size});
   }
-  if(compiler!==1||loader!==1)return deny('roles');
+  if(entries.length!==files.length||compiler!==1||loader!==1)return deny('roles');
   const root=sha(Buffer.from(JSON.stringify({schema:1,entries})));
   if(root!==expectedRoot)return deny('root');
   const seen=new Set();
-  for(const f of files){
-   if(!exact(f,['path','bytes'])||!pathOK(f.path)||seen.has(f.path)||!Buffer.isBuffer(f.bytes)||f.bytes.buffer instanceof SharedArrayBuffer)return deny('file');
-   const e=entries.find(x=>x.path===f.path);if(!e||f.bytes.length!==e.size)return deny('file');
-   const copy=Buffer.from(f.bytes);if(sha(copy)!==e.sha256)return deny('bytes');
-   seen.add(f.path);
+  for(let i=0;i<files.length;i++){
+   if(i>=MAX_FILES)return deny('shape');
+   const f=files[i];
+   if(!exact(f,['path','bytes']))return deny('file');
+   const {path,bytes}=f;
+   if(!pathOK(path)||seen.has(path)||!Buffer.isBuffer(bytes)||bytes.buffer instanceof SharedArrayBuffer)return deny('file');
+   const e=entries.find(x=>x.path===path);if(!e||bytes.length!==e.size)return deny('file');
+   const copy=Buffer.from(bytes);if(sha(copy)!==e.sha256)return deny('bytes');
+   seen.add(path);
   }
+  if(seen.size!==entries.length)return deny('file');
   return {status:'LOCAL_CLOSURE_BYTES_MATCH',root_sha256:root,file_count:entries.length,byte_count:total,execution_authorized:false,qualification_verified:false};
  }catch{return deny('invalid-input');}
 }
