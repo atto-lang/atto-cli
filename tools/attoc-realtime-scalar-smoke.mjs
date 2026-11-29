@@ -28,5 +28,14 @@ try{
  for(const [id,body,code] of negatives){assert.throws(()=>compile(source(body)),e=>e.code===code,id);}
  let oracle=0,denied=0;
  for(let a=-5n;a<=5n;a++)for(let b=-5n;b<=5n;b++)for(const op of ['+','-','*','/']){const s=source(`return (${a})${op}(${b});`);if(op==='/'&&b===0n){assert.throws(()=>compile(s),e=>e.code==='E_VERIFY_UNPROVEN');denied++;}else{const n=op==='+'?a+b:op==='-'?a-b:op==='*'?a*b:a/b;assert.equal(compile(s).value,n.toString());}oracle++;}
- console.log(JSON.stringify({status:'LOCAL_PINNED_BACKEND_FIXTURE_PASS',backend:'realtime',head:HEAD,compiler_blob:BLOB,compiler_sha256:sha(bytes),native_executions:records.length,negative_cases:negatives.length,arithmetic_oracle_cases:oracle,arithmetic_denials:denied,records,qualification_verified:false,execution_authorized:false},null,2));
+ const crossSource=source('return 42;'),crossC=compile(crossSource).c,crossPath=join(scratch,'cross.c');writeFileSync(crossPath,crossC,{flag:'wx'});
+ const cross=[];
+ for(const [triple,cls,machine] of [['x86_64-unknown-linux-gnu',2,62],['aarch64-unknown-linux-gnu',2,183],['i686-unknown-linux-gnu',1,3],['armv7-unknown-linux-gnueabihf',1,40],['thumbv7m-none-eabi',1,40],['wasm32-unknown-unknown',0,0]]){
+  const out=join(scratch,triple+'.o');run(clang,['--target='+triple,'-std=c11','-O2','-ffreestanding','-fno-stack-protector','-c',crossPath,'-o',out]);const b=readFileSync(out);
+  if(cls===0)assert.deepEqual([...b.subarray(0,8)],[0,97,115,109,1,0,0,0]);else{assert.deepEqual([...b.subarray(0,7)],[127,69,76,70,cls,1,1]);assert.equal(b.readUInt16LE(16),1);assert.equal(b.readUInt16LE(18),machine);}
+  cross.push({triple,artifact_sha256:sha(b),format:cls===0?'wasm-object':'elf-relocatable'});
+ }
+ const wasm=join(scratch,'cross.wasm');run(clang,['--target=wasm32','-std=c11','-O2','-ffreestanding','-nostdlib','-Datto_rt_entry=main','-Wl,--no-entry','-Wl,--export=main','-Wl,--export-memory','-Wl,--initial-memory=131072','-Wl,--max-memory=131072','-Wl,--strip-all',crossPath,'-o',wasm]);
+ const wasmBytes=readFileSync(wasm),mod=new WebAssembly.Module(wasmBytes);assert.equal(WebAssembly.Module.imports(mod).length,0);const instance=new WebAssembly.Instance(mod);assert.equal(instance.exports.main(),42n);assert.equal(instance.exports.memory.buffer.byteLength,131072);assert.throws(()=>instance.exports.memory.grow(1),RangeError);
+ console.log(JSON.stringify({status:'LOCAL_PINNED_BACKEND_FIXTURE_PASS',backend:'realtime',head:HEAD,compiler_blob:BLOB,compiler_sha256:sha(bytes),native_executions:records.length,negative_cases:negatives.length,arithmetic_oracle_cases:oracle,arithmetic_denials:denied,records,cross_target_objects:cross,linked_wasm:{artifact_sha256:sha(wasmBytes),output:"42",memory_pages:2,imports:0},qualification_verified:false,execution_authorized:false},null,2));
 }finally{rmSync(scratch,{recursive:true,force:true});}
