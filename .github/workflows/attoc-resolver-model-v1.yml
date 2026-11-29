@@ -7,6 +7,7 @@ on:
       - 'tools/attoc-resolver-*-v1.*'
       - 'crates/oreslang-compiler-client/src/**'
       - 'crates/oreslang-cli/**'
+      - 'tools/attoc-capability-v1/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +41,7 @@ jobs:
           /tmp/attoc-adapter-tests
           node tools/attoc-resolver-publication-model-v1.mjs
           node tools/attoc-resolver-admission-model-v1.mjs
+          node --test tools/attoc-capability-v1/receipt.test.mjs
       - name: Execute public CLI integration tests
         run: |
           cargo test --locked -p oreslang-cli --test attoc_preview
