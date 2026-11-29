@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod native_process;
 pub mod wasm_scalar;
 pub mod object_format;
 pub mod machine_target;
