@@ -1,3 +1,4 @@
+pub mod route_binding;
 pub mod publication;
 pub mod artifact_adapter;
 pub mod delegation;
