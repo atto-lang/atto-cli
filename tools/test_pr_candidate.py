@@ -78,6 +78,17 @@ class CandidateTests(unittest.TestCase):
             original=cand[key];cand[key]=None
             with self.assertRaises(ValueError):run()
             cand[key]=original
+        from unittest.mock import patch
+        plan['candidate_runtime']={'independent':'pins'}
+        with patch('pr_candidate_runtime.qualify_candidate',return_value={'status':'DECLARED_BOUND_SEMANTIC_MATCH'}) as runtime:
+            qualified=run()
+            self.assertEqual(qualified['candidate_coverage_status'],'DECLARED_BOUND_SEMANTIC_MATCH')
+            self.assertFalse(qualified['merge_eligible'])
+            runtime.assert_called_once()
+            changed=copy.deepcopy(context);changed['head']['commit']='0'*40
+            states=iter([context,context,changed])
+            with self.assertRaisesRegex(ValueError,'context changed'):run(lambda:next(states))
+        del plan['candidate_runtime']
         changed=copy.deepcopy(context);changed['head']['commit']='0'*40
         states=iter([context,context,changed])
         with self.assertRaisesRegex(ValueError,'context changed'):run(lambda:next(states))

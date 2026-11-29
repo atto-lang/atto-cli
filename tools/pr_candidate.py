@@ -73,7 +73,7 @@ def expected_changes(snapshots):
 
 
 def analyze_candidate(repo, plan, observe, invoke, index, coverage=None):
-    require(isinstance(plan,dict) and set(plan)=={'snapshots','coverage','candidate'}, 'invalid candidate plan')
+    require(isinstance(plan,dict) and set(plan) in ({'snapshots','coverage','candidate'}, {'snapshots','coverage','candidate','candidate_runtime'}), 'invalid candidate plan')
     m=plan['candidate']
     require(isinstance(m,dict) and set(m)=={'commit','tree','db','snapshot_id'} and
             digest_id(m['snapshot_id']) and isinstance(m['db'],str) and m['db'] and not m['db'].startswith('-'),
@@ -100,9 +100,13 @@ def analyze_candidate(repo, plan, observe, invoke, index, coverage=None):
     # Canonical JSON comparison rejects bool/int equality, extra fields, omissions and duplicates.
     require(json.dumps(checked.get('changes'),sort_keys=True)==json.dumps(expected,sort_keys=True),
             'candidate classification inventory mismatch')
-    require(observe()==before,'PR context changed during candidate analysis')
     result.update(schema='atto-pr-candidate-analysis-reference-v1',candidate_static=report,candidate_delta=checked,
                   candidate_commit=m['commit'],candidate_tree=tree,candidate_parent_binding='exact_ordered_parents',
                   candidate_coverage_status='NOT_ESTABLISHED',merge_eligible=False,
-                  scope='declared A/B/H/M source membership and fingerprint reconciliation; exact parents do not prove correct conflict resolution; no candidate execution evidence, authentication or merge authorization')
+                  scope='declared A/B/H/M source membership and fingerprint reconciliation; exact parents do not prove correct conflict resolution; no execution authenticity or merge authorization')
+    if 'candidate_runtime' in plan:
+        from pr_candidate_runtime import qualify_candidate
+        runtime=qualify_candidate(result,plan['candidate_runtime'],invoke,coverage)
+        result.update(candidate_runtime=runtime,candidate_coverage_status=runtime['status'])
+    require(observe()==before,'PR context changed during candidate analysis')
     return result
