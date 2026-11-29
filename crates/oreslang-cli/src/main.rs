@@ -29,6 +29,8 @@ enum Command {
     Run(RunArgs),
     /// Execute native AttoLang test suites with race or fuzz orchestration.
     Test(TestArgs),
+    /// Attach a live debugger to running AttoLang runtimes (delegates to atto-debug).
+    Debug(DebugArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -420,6 +422,15 @@ struct TestArgs {
     args: Vec<OsString>,
 }
 
+/// Everything after `atto debug` goes to atto-debug unchanged, e.g.
+/// `atto debug attach tcp:127.0.0.1:7420`, `atto debug launch -- ./app`.
+#[derive(Debug, Args)]
+#[command(disable_help_flag = true)]
+struct DebugArgs {
+    #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<OsString>,
+}
+
 #[derive(Debug, Args)]
 struct LspArgs {
     /// Serve Language Server Protocol messages over stdin/stdout.
@@ -473,6 +484,7 @@ fn main() -> ExitCode {
         Command::BorrowCheck(args) => borrow_check::run(args),
         Command::Run(args) => run(args),
         Command::Test(args) => test(args),
+        Command::Debug(args) => debug(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
@@ -611,6 +623,25 @@ fn test(args: TestArgs) -> ExitCode {
     }
     eprintln!("atto test: no atto-test or oreslang-test executable found on PATH; install atto-test or set ATTO_TEST_CLI");
     ExitCode::from(2)
+}
+
+fn debug(args: DebugArgs) -> ExitCode {
+    // One debugger implementation (atto-lang/atto-debugger.rs), not a second
+    // parser here. An explicit ATTO_DEBUG_CLI never falls back to PATH.
+    let configured = std::env::var_os("ATTO_DEBUG_CLI");
+    let executable = configured.clone().unwrap_or_else(|| OsString::from("atto-debug"));
+    match std::process::Command::new(&executable).args(&args.args).status() {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(status) => ExitCode::from(status.code().unwrap_or(1).clamp(1, u8::MAX as i32) as u8),
+        Err(error) if configured.is_none() && error.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("atto debug: no atto-debug executable found on PATH; install it from https://github.com/atto-lang/atto-debugger.rs (cargo install --path crates/cli) or set ATTO_DEBUG_CLI");
+            ExitCode::from(2)
+        }
+        Err(error) => {
+            eprintln!("atto debug: failed to start debugger executable {executable:?}: {error}");
+            ExitCode::from(2)
+        }
+    }
 }
 
 fn lsp(args: LspArgs) -> ExitCode {
@@ -771,6 +802,18 @@ mod tests {
             panic!("expected check command");
         };
         assert_eq!(args.files, vec![PathBuf::from("demo.atto")]);
+    }
+
+    #[test]
+    fn debug_passes_every_argument_through() {
+        let cli = Cli::try_parse_from(["atto", "debug", "attach", "tcp:127.0.0.1:7420", "--stages", "1,100", "-c", "trace fn:A.* where x > 1", "--", "./app"]).unwrap();
+        let Command::Debug(args) = cli.command else { panic!("expected debug") };
+        let got: Vec<_> = args.args.iter().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(got, ["attach", "tcp:127.0.0.1:7420", "--stages", "1,100", "-c", "trace fn:A.* where x > 1", "--", "./app"]);
+        let bare = Cli::try_parse_from(["atto", "debug"]).unwrap();
+        assert!(matches!(bare.command, Command::Debug(DebugArgs { ref args }) if args.is_empty()));
+        let help = Cli::try_parse_from(["atto", "debug", "--help"]).unwrap();
+        assert!(matches!(help.command, Command::Debug(DebugArgs { ref args }) if args == &[OsString::from("--help")]));
     }
 
     #[test]

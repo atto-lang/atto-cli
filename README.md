@@ -50,6 +50,10 @@ Normal `atto check program.atto` continues to rely on each compiler's own fast, 
 
 The currently supported deep-analysis profile is a limited diagnostic CFG/SSA loan oracle, not proof of whole-program lifetimes, native guest execution or production backend parity. Missing tools or unverified checks fail closed. See [deep borrow verification and CI usage](docs/deep-borrow-check.md).
 
+## Live debugging: `atto debug`
+
+`atto debug ...` passes every argument unchanged to the `atto-debug` executable from [atto-debugger.rs](https://github.com/atto-lang/atto-debugger.rs). Set `ATTO_DEBUG_CLI` to use a specific binary; an explicit path never falls back to `PATH`. Examples: `atto debug attach tcp:127.0.0.1:7420`, `atto debug launch -- ./app`, and `atto debug attach HOST1:7420 HOST2:7420 --stages 10,100`. The debugger is not bundled with this CLI. If it is missing, the command exits with code 2.
+
 ## Source-free toolchain doctor preview
 
 Run `python tools/atto.py doctor` to inspect tool availability on PATH, or `python tools/atto.py doctor --json --require rust --require wasm` to require a selected backend's tools. Missing required tools return exit code 2; output uses schema version 1 and does not expose executable paths. The command never runs detected binaries, invokes a compiler, or makes a runtime/parity claim. Build, run, test, and permission management remain unimplemented here.
