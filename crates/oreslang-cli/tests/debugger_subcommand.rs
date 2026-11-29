@@ -4,8 +4,11 @@ use std::process::Command;
 fn explicit_missing_debugger_is_inconclusive() {
     let dir = std::env::temp_dir().join(format!("atto-missing-debugger-{}", std::process::id()));
     let out = Command::new(env!("CARGO_BIN_EXE_atto"))
-        .arg("debugger").env("ATTO_DEBUGGER_CLI", dir.join("missing"))
-        .env_remove("ATTO_DEBUGGER_DISPATCH_ACTIVE").output().unwrap();
+        .arg("debugger")
+        .env("ATTO_DEBUGGER_CLI", dir.join("missing"))
+        .env_remove("ATTO_DEBUGGER_DISPATCH_ACTIVE")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot launch debugger extension"));
 }
@@ -13,7 +16,10 @@ fn explicit_missing_debugger_is_inconclusive() {
 #[test]
 fn recursive_debugger_dispatch_is_refused() {
     let out = Command::new(env!("CARGO_BIN_EXE_atto"))
-        .arg("debugger").env("ATTO_DEBUGGER_DISPATCH_ACTIVE", "1").output().unwrap();
+        .arg("debugger")
+        .env("ATTO_DEBUGGER_DISPATCH_ACTIVE", "1")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("recursive"));
 }
@@ -32,17 +38,33 @@ fn forwards_raw_args_stdio_and_child_status() {
         (vec![], "COUNT:0\n"),
         (vec!["--help"], "COUNT:1\nARG:--help\n"),
         (vec!["--version"], "COUNT:1\nARG:--version\n"),
-        (vec!["summarize", "--", "a b.tsv", ""], "COUNT:4\nARG:summarize\nARG:--\nARG:a b.tsv\nARG:\n"),
+        (
+            vec!["summarize", "--", "a b.tsv", ""],
+            "COUNT:4\nARG:summarize\nARG:--\nARG:a b.tsv\nARG:\n",
+        ),
     ] {
         let mut child = Command::new(env!("CARGO_BIN_EXE_atto"))
-            .arg("debugger").args(args).env("ATTO_DEBUGGER_CLI", &script)
+            .arg("debugger")
+            .args(args)
+            .env("ATTO_DEBUGGER_CLI", &script)
             .env_remove("ATTO_DEBUGGER_DISPATCH_ACTIVE")
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-            .spawn().unwrap();
-        child.stdin.take().unwrap().write_all(b"sample capture\n").unwrap();
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"sample capture\n")
+            .unwrap();
         let out = child.wait_with_output().unwrap();
         assert_eq!(out.status.code(), Some(7));
-        assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{expected}sample capture\n"));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            format!("{expected}sample capture\n")
+        );
         assert_eq!(out.stderr, b"stderr\n");
     }
     fs::remove_dir_all(dir).unwrap();
