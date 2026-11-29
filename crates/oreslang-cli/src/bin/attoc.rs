@@ -3,6 +3,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use oreslang_compiler_client::resolver::{
     resolve, Candidate, Gc, Profile, Request, ResolveError, Scope, Target,
 };
+use oreslang_compiler_client::route_binding::{bind_preview, BindingError};
 use serde::Deserialize;
 use serde_json::json;
 use std::fs::File;
@@ -29,6 +30,12 @@ enum Command {
     Plan {
         #[arg(long)]
         preview_registry: PathBuf,
+        /// Optional source pathname for non-executing argument planning.
+        #[arg(long, requires = "staging_output")]
+        source: Option<PathBuf>,
+        /// Hypothetical private staging pathname; no file is created.
+        #[arg(long, requires = "source")]
+        staging_output: Option<PathBuf>,
         #[arg(long)]
         target: String,
         #[arg(long)]
@@ -181,6 +188,8 @@ fn run(command: Command) -> Result<serde_json::Value, &'static str> {
         })),
         Command::Plan {
             preview_registry,
+            source,
+            staging_output,
             target,
             arch,
             abi,
@@ -229,9 +238,37 @@ fn run(command: Command) -> Result<serde_json::Value, &'static str> {
                 pin: pin.as_deref(),
             };
             let selected = resolve(&request, &candidates).map_err(error_code)?;
+            let route = match (source, staging_output) {
+                (Some(source), Some(output)) => {
+                    let bound = bind_preview(&request, &candidates, &source, &output)
+                        .map_err(|e| match e {
+                            BindingError::UnsupportedPolicy => "unsupported-route-policy",
+                            BindingError::Resolution(e) => error_code(e),
+                            BindingError::UnsupportedRoute => "unsupported-route",
+                            BindingError::Plan(_) => "invalid-route-path",
+                        })?;
+                    let args: Vec<_> = bound.plan.args.iter().map(|arg| arg.to_str().ok_or("invalid-route-path")).collect::<Result<_, _>>()?;
+                    if bound.selected_digest != selected.digest || bound.plan.backend != selected.backend {
+                        return Err("route-identity-mismatch");
+                    }
+                    Some(json!({
+                        "backend": bound.plan.backend,
+                        "artifact_kind": bound.plan.artifact_kind,
+                        "transport": match bound.plan.transport {
+                            oreslang_compiler_client::artifact_adapter::Transport::File => "file",
+                            oreslang_compiler_client::artifact_adapter::Transport::Stdout => "stdout",
+                        },
+                        "args": args,
+                        "staging_output": output.to_str().ok_or("invalid-route-path")?,
+                    }))
+                }
+                (None, None) => None,
+                _ => return Err("invalid-request"),
+            };
             Ok(json!({
                 "schema_version": 1,
                 "status": "UNVERIFIED_PREVIEW",
+                "route": route,
                 "execution_authorized": false,
                 "qualification_verified": false,
                 "candidate": {

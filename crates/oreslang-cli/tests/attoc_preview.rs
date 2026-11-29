@@ -142,3 +142,34 @@ fn compilation_and_raw_commands_are_not_available() {
         assert!(output.stdout.is_empty());
     }
 }
+
+#[test]
+fn bound_route_is_preview_only_and_creates_no_output() {
+    let f = Fixture::new();
+    let mut data = registry();
+    data["candidates"][0]["emit"] = json!("llvm-ir");
+    data["candidates"][1]["emit"] = json!("llvm-ir");
+    let path = f.registry(&data.to_string());
+    let source = std::fs::canonicalize(&f.0).unwrap().join("source with spaces.atto");
+    let output = std::fs::canonicalize(&f.0).unwrap().join("guest.ll");
+    let run = |profile: &str, backend: &str| {
+        Command::new(env!("CARGO_BIN_EXE_attoc"))
+            .arg("plan").arg("--preview-registry").arg(&path)
+            .args(["--target=linux", "--arch=amd64", "--abi=gnu", "--emit=llvm-ir", "--scope=guest", "--gc=allowed", "--profile", profile, "--backend", backend])
+            .arg("--source").arg(&source).arg("--staging-output").arg(&output)
+            .output().unwrap()
+    };
+    let result = run("dev", "llvm");
+    assert!(result.status.success(), "{:?}", result);
+    let v: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(v["execution_authorized"], false);
+    assert_eq!(v["qualification_verified"], false);
+    assert_eq!(v["route"]["backend"], "llvm");
+    assert_eq!(v["route"]["transport"], "stdout");
+    assert_eq!(v["route"]["args"][0], "--target=x86_64-unknown-linux-gnu");
+    assert_eq!(v["route"]["args"][1], source.to_str().unwrap());
+    assert!(!source.exists());
+    assert!(!output.exists());
+    rejected(run("strict-aot", "llvm"), "unsupported-route-policy");
+    rejected(run("dev", "forge"), "unsupported-route");
+}

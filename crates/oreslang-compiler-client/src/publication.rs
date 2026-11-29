@@ -19,6 +19,7 @@ pub enum State {
 #[derive(Debug, Eq, PartialEq)]
 pub enum PublishError {
     InvalidInput,
+    ByteIdentityMismatch,
     Cancelled,
     AlreadyPublished,
     DestinationExists,
@@ -47,6 +48,24 @@ impl Publication {
         Ok(*state)
     }
 
+    /// Compare against independently supplied exact bytes. Authentication remains external.
+    pub fn publish_matching(
+        &self,
+        directory: &Path,
+        name: &str,
+        bytes: &[u8],
+        expected_bytes: &[u8],
+    ) -> Result<(), PublishError> {
+        if bytes.is_empty() || bytes.len() > LIMIT || expected_bytes.len() > LIMIT {
+            return Err(PublishError::InvalidInput);
+        }
+        if bytes != expected_bytes {
+            return Err(PublishError::ByteIdentityMismatch);
+        }
+        self.publish(directory, name, bytes)
+    }
+
+    /// Low-level non-authorizing primitive: no byte identity check.
     pub fn publish(
         &self,
         directory: &Path,
@@ -167,6 +186,16 @@ mod tests {
     }
     impl Drop for Fixture {
         fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn matching_bytes_required_before_publication() {
+        let f = Fixture::new();
+        let p = Publication::default();
+        assert_eq!(p.publish_matching(&f.0, "guest.o", b"changed", b"original"), Err(PublishError::ByteIdentityMismatch));
+        assert_eq!(fs::read_dir(&f.0).unwrap().count(), 0);
+        p.publish_matching(&f.0, "guest.o", b"original", b"original").unwrap();
+        assert_eq!(fs::read(f.0.join("guest.o")).unwrap(), b"original");
     }
 
     #[test]
