@@ -45,3 +45,6 @@ The Node reference verifier in tools/attoc-capability-v1 uses Ed25519 and DSSE w
 
 ## Delegation chain guard
 Native structural validation rejects empty/overlong chains (maximum eight hops), unknown backend IDs, malformed digests, repeated artifact identity, repeated backend label and public-driver recursion. This conservative v1 restriction is not an OS-level execution sandbox; a compiler could still spawn another process unless runtime containment independently prevents it. The bounded JS oracle explores all chains up to length four over three labels and four artifact identities (bound three), plus an independent depth-control witness. Native tests are pending execution.
+
+## Artifact transport and byte binding
+Eight explicit source-audited artifact routes over seven backends distinguish file outputs from stdout assembly/object streams. No native executable, AOT, zero-GC, target qualification or OS sandbox is inferred from a route. .NET CIL is not NativeAOT; HDL and realtime emit source, not final hardware/native images. Java, LLVM, delegated Wasm and self-hosted Atto artifact routes are deliberately pending. The non-authorizing Node artifact verifier binds one bounded non-shared byte snapshot to the signed digest; runtime dependency closure, executable staging, live evidence and execution permission remain separate. It never executes bytes.
