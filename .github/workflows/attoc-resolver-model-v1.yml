@@ -50,6 +50,7 @@ jobs:
           node tools/attoc-resolver-byte-publication-model-v1.mjs
           node tools/attoc-resolver-process-model-v1.mjs
           node tools/attoc-resolver-object-family-model-v1.mjs
+          node tools/attoc-resolver-wasm-scalar-model-v1.mjs
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/delegation.rs -o /tmp/attoc-delegation-tests
           /tmp/attoc-delegation-tests
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/artifact_adapter.rs -o /tmp/attoc-artifact-adapter-tests
@@ -58,6 +59,8 @@ jobs:
           /tmp/attoc-native-publication-tests
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/object_format.rs -o /tmp/attoc-object-format-tests
           /tmp/attoc-object-format-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/wasm_scalar.rs -o /tmp/attoc-wasm-scalar-tests
+          /tmp/attoc-wasm-scalar-tests
       - name: Execute public CLI integration tests
         run: |
           cargo test --locked -p oreslang-compiler-client route_binding::tests

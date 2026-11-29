@@ -1,3 +1,4 @@
+pub mod wasm_scalar;
 pub mod object_format;
 pub mod machine_target;
 pub mod route_binding;
