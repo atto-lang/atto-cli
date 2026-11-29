@@ -6,6 +6,8 @@ function check(source){
  ["llvm","linux","arm64","gnu","llvm-ir","LlvmLinuxArm64Ir"],
  ["llvm","linux","i686","gnu","llvm-ir","LlvmLinuxI686Ir"],
  ["llvm","wasm","wasm32","bare","llvm-ir","LlvmWasm32Ir"],
+ ["llvm","linux","armv7","gnueabihf","llvm-ir","LlvmLinuxArmv7Ir"],
+ ["llvm","bare-metal","thumbv7m","eabi","llvm-ir","LlvmThumbv7mIr"],
  ["rust","wasm","wasm32","bare","wasm","RustWasmStrict"],
  ["rust","javascript","portable","none","js","RustJs"],
  ["js","javascript","portable","none","js","JsScalar"],
@@ -15,7 +17,7 @@ function check(source){
  ["hdl","hardware","unspecified","none","sv","HdlStrictRtl"],
  ["realtime","c","portable","none","c","RealtimeStrictC"]];
  const actual=[...source.matchAll(/\("([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)"\) => Route::(\w+),/g)].map(m=>m.slice(1));
- if(actual.length!==12)throw Error("route count");
+ if(actual.length!==14)throw Error("route count");
  const key=a=>JSON.stringify(a.slice(0,5));
  const oracle=new Map(expected.map(x=>[key(x),x[5]]));
  const table=new Map(actual.map(x=>[key(x),x[5]]));
@@ -38,7 +40,7 @@ function check(source){
   if(remapped!==e)mutations.remap=true;
  }
  walk([]);
- if(accepted!==12||Object.values(mutations).some(x=>!x))throw Error("missing control");
+ if(accepted!==14||Object.values(mutations).some(x=>!x))throw Error("missing control");
  return {status:"PASS_STATIC_TABLE_ORACLE_ONLY",count,accepted,mutations};
 }
 console.log(JSON.stringify(check(readFileSync(new URL('../crates/oreslang-compiler-client/src/route_binding.rs',import.meta.url),'utf8'))));

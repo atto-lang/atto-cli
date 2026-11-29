@@ -1,3 +1,4 @@
+pub mod machine_target;
 pub mod route_binding;
 pub mod publication;
 pub mod artifact_adapter;

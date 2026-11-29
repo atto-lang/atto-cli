@@ -35,6 +35,8 @@ pub fn bind_preview<'a>(
         ("llvm", "linux", "amd64", "gnu", "llvm-ir") => Route::LlvmLinuxAmd64Ir,
         ("llvm", "linux", "arm64", "gnu", "llvm-ir") => Route::LlvmLinuxArm64Ir,
         ("llvm", "linux", "i686", "gnu", "llvm-ir") => Route::LlvmLinuxI686Ir,
+        ("llvm", "linux", "armv7", "gnueabihf", "llvm-ir") => Route::LlvmLinuxArmv7Ir,
+        ("llvm", "bare-metal", "thumbv7m", "eabi", "llvm-ir") => Route::LlvmThumbv7mIr,
         ("llvm", "wasm", "wasm32", "bare", "llvm-ir") => Route::LlvmWasm32Ir,
         ("rust", "wasm", "wasm32", "bare", "wasm") => Route::RustWasmStrict,
         ("rust", "javascript", "portable", "none", "js") => Route::RustJs,
