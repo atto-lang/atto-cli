@@ -2,8 +2,8 @@
 // Run: node tools/attoc-resolver-model-v1.mjs
 import {pathToFileURL} from 'node:url';
 export function resolve(request, entries) {
-  const isToken = x => typeof x === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(x);
-  const isDigest = x => typeof x === "string" && /^[0-9a-f]{64}$/.test(x);
+  const isToken = x => typeof x === "string" && /^[a-z0-9]/.test(x) && !/[^a-z0-9._-]/.test(x);
+  const isDigest = x => typeof x === "string" && x.length === 64 && !/[^0-9a-f]/.test(x);
   const fail = reason => ({status:"rejected",reason});
   if (!request || !isToken(request.target) || !isToken(request.arch) || !isToken(request.abi) || !isToken(request.emit) ||
       !["dev","release","strict-aot","hard-rt"].includes(request.profile) ||
@@ -75,6 +75,8 @@ function verify() {
   const duplicate={...a,rank:2};
   assert(resolve(req,[a,duplicate,invalid]).reason==="invalid-registry","malformed precedes duplicate");
   assert(resolve(req,[invalid,duplicate,a]).reason==="invalid-registry","malformed precedence independent of order");
+  assert(resolve({...req,target:"linux\n"},[a]).reason==="invalid-request","trailing newline in target");
+  assert(resolve(req,[{...a,digest:"a".repeat(63)+"\n"}]).reason==="invalid-registry","trailing newline in digest");
   return {states,assertions,status:"PASS_BOUNDED_MODEL_ONLY"};
 }
 

@@ -273,6 +273,15 @@ mod tests {
                 ResolveError::InvalidRegistry
             );
         }
+        let malformed_digest = format!("{}\n", "a".repeat(63));
+        assert_eq!(
+            resolve(&q, &[Candidate { digest: &malformed_digest, ..a }]).unwrap_err(),
+            ResolveError::InvalidRegistry
+        );
+        assert_eq!(
+            resolve(&Request { target: Target { platform: "linux\n", ..TARGET }, ..q }, &[a]).unwrap_err(),
+            ResolveError::InvalidRequest
+        );
         let max_rank = Candidate { rank: u32::MAX, ..a };
         assert_eq!(resolve(&q, &[max_rank]).unwrap().rank, u32::MAX);
     }
