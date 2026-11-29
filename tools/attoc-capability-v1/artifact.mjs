@@ -12,7 +12,7 @@ export function verifyArtifact(input, artifactBytes) {
     const receipt=verifyReceipt(input);
     if(receipt.status!=='LOCAL_SIGNATURE_AND_PINS_MATCH')return receipt;
     const digest=createHash('sha256').update(snapshot).digest('hex');
-    if(digest!==input.expected.receipt.artifact)return deny('artifact-digest');
+    if(digest!==receipt.artifact_sha256)return deny('artifact-digest');
     return {status:'LOCAL_SIGNATURE_PINS_AND_BYTES_MATCH',backend:receipt.backend,artifact_sha256:digest,artifact_size:snapshot.length,execution_authorized:false,qualification_verified:false};
   } catch {return deny('invalid-input');}
 }

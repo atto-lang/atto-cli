@@ -23,3 +23,4 @@ test('oversize rejected',()=>deny(fixture(),Buffer.alloc(64*1024*1024+1)));
 test('shared memory rejected',()=>{const b=Buffer.from(new SharedArrayBuffer(bytes.length));bytes.copy(b);deny(fixture(),b);});
 test('revoked and expired receipt rejected despite matching bytes',()=>{deny({...fixture(),epoch:3},bytes);deny({...fixture(),now:100},bytes);});
 test('substituted expected digest rejected even with matching bytes',()=>{const f=fixture();f.expected.receipt.artifact=hash(Buffer.from('other'));deny(f,Buffer.from('other'));});
+test('digest is read from verified payload, not mutable caller expectations',()=>{const f=fixture();const original=f.expected.receipt.artifact;let reads=0;Object.defineProperty(f.expected.receipt,'artifact',{enumerable:true,get(){return ++reads<=2?original:hash(Buffer.from('other'));}});deny(f,Buffer.from('other'));});

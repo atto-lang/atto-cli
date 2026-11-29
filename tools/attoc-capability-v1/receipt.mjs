@@ -47,6 +47,6 @@ export function verifyReceipt({envelope, publicPem, expected, now, epoch} = {}) 
     const receipt = canonical(payload);
     if (!valid(receipt) || fields.some(k=>receipt[k] !== expected.receipt[k])) return deny('receipt-binding');
     if (receipt.policy_epoch !== epoch || now >= receipt.expires) return deny('stale-receipt');
-    return {status:'LOCAL_SIGNATURE_AND_PINS_MATCH',execution_authorized:false,qualification_verified:false,backend:receipt.backend};
+    return {status:'LOCAL_SIGNATURE_AND_PINS_MATCH',execution_authorized:false,qualification_verified:false,backend:receipt.backend,artifact_sha256:receipt.artifact};
   } catch { return deny('invalid-input'); }
 }
