@@ -1,0 +1,28 @@
+# attoc resolver v1 — proposed, not release qualified
+
+The public driver belongs in atto-cli; no new repositories. Keep each source compiler independently usable. The driver resolves (target, architecture, ABI, artifact, backend, version/digest, profile, guarantee scope) before invoking one pinned adapter. The registry is sourced from atto-target-profiles and independently verified toolchain receipts; never infer eligibility from PATH presence or a compiler's self-asserted flags. Explicit backend or digest mismatch fails rather than falling back. The selected digest binds the execution plan, but this model does not execute or verify a binary. Production must enforce exact executable identity, bounded delegated calls/no cycles, atomic artifact publication, authenticated registry and receipt validation, separate host/guest guarantees, no implicit downloads, no shell interpolation, and compiler-owned semantic admission.
+
+## Existing CLI bridge inventory (main source audit, not qualification)
+| Backend | Current entry point | Adapter requirement |
+|---|---|---|
+| java | OresMain / oreslang-compiler | --mode, --platform, --target-os; separate full guest AOT and zero guest tracing GC flags |
+| llvm | C++ main / atto-llvm / frontend attoc | local --target ABI; distinguish Rust frontend from C++ native compiler |
+| forge | compiler/main.cpp | translate explicit check / emit-asm commands |
+| rs | src/bin/attoc.rs | local Wasm / --emit=js; prevent public attoc recursion |
+| cranelift | src/main.rs | check / emit-object-strict; no interpretation fallback |
+| js | bin/atto-jsc.mjs / oreslang-jsc | explicit JS artifact and runtime scope |
+| wasm | scripts/compile-ores.mjs | explicit pinned compiler bridge; stage chain and digests |
+| net | Ores.Net.Compiler/Program.cs | check / compile; DLL is not NativeAOT evidence |
+| hdl | bin/oreslang-hdl.mjs | explicit hardware artifact and proof scope |
+| realtime | bin/atto-rt-compile.mjs | require hard-RT evidence |
+| atto | stage-0 seed | no general CLI yet; not qualified |
+
+## Model
+Run `node tools/attoc-resolver-model-v1.mjs`. Synthetic two-backend, one target tuple model exhaustively explores 256 capability masks per backend, four profiles, two guarantee scopes, two GC policies, and three explicit/automatic selectors. Independent bitmask oracle checks eligibility, non-downgrade, explicit backend selection, rank determinism and selected digest; additional negatives cover incompatible tuples, pins, duplicate ranks/identities, malformed input and inconsistent scope. Rank is globally unique in this deliberately bounded model; a production registry may instead scope ranks to a normalized candidate tuple. The model does not establish production Rust equivalence, executable identity, host toolchain behavior, actual guest AOT/zero-GC, or release readiness.
+
+## Next integration gates
+1. Native Rust resolver implementation and differential checks against this model; explicit backend/target separation and version lock.
+2. Versioned compiler protocol and adapter capability receipts, backed by actual positive/negative tests on each compiler.
+3. Exact executable identity, safe argument mapping, recursion prevention, atomic output and stable diagnostics.
+4. Unified attoc binary and installer, retain legacy commands.
+5. Cross-backend actual compilation and execution; strict AOT/zero-GC separately scoped and proven. No silent downgrade.
