@@ -147,7 +147,12 @@ def main():
         require(v.is_file() and os.access(v,os.X_OK),'expected trusted local executable')
         return str(v)
     with open(a.plan,'rb') as f: plan=strict_json(f.read(MAX_REPORT+1))
-    print(json.dumps(analyze(a.repo,plan,lambda:context(a.repo,a.url,a.repo_id),run_tool,exe(a.index),
+    if isinstance(plan,dict) and 'candidate' in plan:
+        from pr_candidate import analyze_candidate
+        entry=analyze_candidate
+    else:
+        entry=analyze
+    print(json.dumps(entry(a.repo,plan,lambda:context(a.repo,a.url,a.repo_id),run_tool,exe(a.index),
                              exe(a.coverage) if a.coverage else None),sort_keys=True))
 
 
