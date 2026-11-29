@@ -49,6 +49,7 @@ jobs:
           node tools/attoc-resolver-route-table-v1.mjs
           node tools/attoc-resolver-byte-publication-model-v1.mjs
           node tools/attoc-resolver-process-model-v1.mjs
+          node tools/attoc-resolver-process-queue-model-v1.mjs
           node tools/attoc-resolver-object-family-model-v1.mjs
           node tools/attoc-resolver-wasm-scalar-model-v1.mjs
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/delegation.rs -o /tmp/attoc-delegation-tests
