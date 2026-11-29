@@ -42,7 +42,7 @@ jobs:
           /tmp/attoc-adapter-tests
           node tools/attoc-resolver-publication-model-v1.mjs
           node tools/attoc-resolver-admission-model-v1.mjs
-          node --test tools/attoc-capability-v1/*.test.mjs
+          ATTOC_CLANG_SMOKE=1 node --test tools/attoc-capability-v1/*.test.mjs
           node tools/attoc-resolver-delegation-model-v1.mjs
           node tools/attoc-resolver-closure-model-v1.mjs
           node tools/attoc-resolver-concurrent-publish-model-v1.mjs
@@ -55,6 +55,8 @@ jobs:
           /tmp/attoc-artifact-adapter-tests
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/publication.rs -o /tmp/attoc-native-publication-tests
           /tmp/attoc-native-publication-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/object_format.rs -o /tmp/attoc-object-format-tests
+          /tmp/attoc-object-format-tests
       - name: Execute public CLI integration tests
         run: |
           cargo test --locked -p oreslang-compiler-client route_binding::tests
