@@ -11,7 +11,8 @@ import sys
 def resolve(repo, base, head, candidate=None):
     # Explicit repository selection: do not inherit Git repository overrides.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
+               GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
 
     def git(*args):
         p = subprocess.run(["git", "--no-replace-objects", "-C", repo, *args],
@@ -25,6 +26,10 @@ def resolve(repo, base, head, candidate=None):
     width = {"sha1": 40, "sha256": 64}.get(fmt)
     if width is None or git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("unsupported object format or shallow history")
+
+    grafts = git("rev-parse", "--git-path", "info/grafts")
+    if os.path.lexists(os.path.join(repo, grafts)):
+        raise ValueError("grafted history is unsupported")
 
     def check(oid, typ):
         if not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{%d}" % width, oid):
