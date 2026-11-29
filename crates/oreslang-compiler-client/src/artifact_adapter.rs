@@ -4,6 +4,10 @@ use std::path::{Component, Path};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Route {
+    LlvmLinuxAmd64Ir,
+    LlvmLinuxArm64Ir,
+    LlvmLinuxI686Ir,
+    LlvmWasm32Ir,
     RustWasmStrict,
     RustJs,
     JsScalar,
@@ -52,6 +56,7 @@ pub fn artifact_plan(route: Route, source: &Path, output: &Path) -> Result<Plan,
         return Err(PlanError::InvalidPath);
     }
     let (backend, kind, extension, transport) = match route {
+        Route::LlvmLinuxAmd64Ir | Route::LlvmLinuxArm64Ir | Route::LlvmLinuxI686Ir | Route::LlvmWasm32Ir => ("llvm", "llvm-ir", "ll", Transport::Stdout),
         Route::RustWasmStrict => ("rust", "wasm-module", "wasm", Transport::File),
         Route::RustJs => ("rust", "javascript-source", "mjs", Transport::File),
         Route::JsScalar => ("js", "javascript-source", "mjs", Transport::File),
@@ -72,6 +77,10 @@ pub fn artifact_plan(route: Route, source: &Path, output: &Path) -> Result<Plan,
     let mut js_out = OsString::from("--out=");
     js_out.push(&dst);
     let args = match route {
+        Route::LlvmLinuxAmd64Ir => vec!["--target=x86_64-unknown-linux-gnu".into(), src],
+        Route::LlvmLinuxArm64Ir => vec!["--target=aarch64-unknown-linux-gnu".into(), src],
+        Route::LlvmLinuxI686Ir => vec!["--target=i686-unknown-linux-gnu".into(), src],
+        Route::LlvmWasm32Ir => vec!["--target=wasm32".into(), src],
         Route::RustWasmStrict => vec!["--verify=strict".into(), src, "-o".into(), dst],
         Route::RustJs => vec!["--emit=js".into(), src, "-o".into(), dst],
         Route::JsScalar => vec!["--atto-scalar-v1".into(), src, js_out],
@@ -92,6 +101,10 @@ mod tests {
         let root = std::env::current_dir().unwrap();
         let src = root.join("source with spaces.atto");
         let cases = [
+            (Route::LlvmLinuxAmd64Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=x86_64-unknown-linux-gnu"),
+            (Route::LlvmLinuxArm64Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=aarch64-unknown-linux-gnu"),
+            (Route::LlvmLinuxI686Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=i686-unknown-linux-gnu"),
+            (Route::LlvmWasm32Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=wasm32"),
             (Route::RustWasmStrict, "a.wasm", "rust", "wasm-module", Transport::File, "--verify=strict"),
             (Route::RustJs, "a.mjs", "rust", "javascript-source", Transport::File, "--emit=js"),
             (Route::JsScalar, "a.mjs", "js", "javascript-source", Transport::File, "--atto-scalar-v1"),
