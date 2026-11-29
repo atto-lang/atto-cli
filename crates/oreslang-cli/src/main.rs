@@ -629,8 +629,13 @@ fn debug(args: DebugArgs) -> ExitCode {
     // One debugger implementation (atto-lang/atto-debugger.rs), not a second
     // parser here. An explicit ATTO_DEBUG_CLI never falls back to PATH.
     let configured = std::env::var_os("ATTO_DEBUG_CLI");
-    let executable = configured.clone().unwrap_or_else(|| OsString::from("atto-debug"));
-    match std::process::Command::new(&executable).args(&args.args).status() {
+    let executable = configured
+        .clone()
+        .unwrap_or_else(|| OsString::from("atto-debug"));
+    match std::process::Command::new(&executable)
+        .args(&args.args)
+        .status()
+    {
         Ok(status) if status.success() => ExitCode::SUCCESS,
         Ok(status) => ExitCode::from(status.code().unwrap_or(1).clamp(1, u8::MAX as i32) as u8),
         Err(error) if configured.is_none() && error.kind() == std::io::ErrorKind::NotFound => {
@@ -806,14 +811,42 @@ mod tests {
 
     #[test]
     fn debug_passes_every_argument_through() {
-        let cli = Cli::try_parse_from(["atto", "debug", "attach", "tcp:127.0.0.1:7420", "--stages", "1,100", "-c", "trace fn:A.* where x > 1", "--", "./app"]).unwrap();
-        let Command::Debug(args) = cli.command else { panic!("expected debug") };
+        let cli = Cli::try_parse_from([
+            "atto",
+            "debug",
+            "attach",
+            "tcp:127.0.0.1:7420",
+            "--stages",
+            "1,100",
+            "-c",
+            "trace fn:A.* where x > 1",
+            "--",
+            "./app",
+        ])
+        .unwrap();
+        let Command::Debug(args) = cli.command else {
+            panic!("expected debug")
+        };
         let got: Vec<_> = args.args.iter().map(|a| a.to_str().unwrap()).collect();
-        assert_eq!(got, ["attach", "tcp:127.0.0.1:7420", "--stages", "1,100", "-c", "trace fn:A.* where x > 1", "--", "./app"]);
+        assert_eq!(
+            got,
+            [
+                "attach",
+                "tcp:127.0.0.1:7420",
+                "--stages",
+                "1,100",
+                "-c",
+                "trace fn:A.* where x > 1",
+                "--",
+                "./app"
+            ]
+        );
         let bare = Cli::try_parse_from(["atto", "debug"]).unwrap();
         assert!(matches!(bare.command, Command::Debug(DebugArgs { ref args }) if args.is_empty()));
         let help = Cli::try_parse_from(["atto", "debug", "--help"]).unwrap();
-        assert!(matches!(help.command, Command::Debug(DebugArgs { ref args }) if args == &[OsString::from("--help")]));
+        assert!(
+            matches!(help.command, Command::Debug(DebugArgs { ref args }) if args == &[OsString::from("--help")])
+        );
     }
 
     #[test]
