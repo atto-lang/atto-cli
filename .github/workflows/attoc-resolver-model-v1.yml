@@ -39,5 +39,9 @@ jobs:
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/check_adapter.rs -o /tmp/attoc-adapter-tests
           /tmp/attoc-adapter-tests
           node tools/attoc-resolver-publication-model-v1.mjs
+          node tools/attoc-resolver-admission-model-v1.mjs
       - name: Execute public CLI integration tests
-        run: cargo test --locked -p oreslang-cli --test attoc_preview
+        run: |
+          cargo test --locked -p oreslang-cli --test attoc_preview
+          cargo run --locked -p oreslang-cli --bin attoc -- list-backends
+          cargo run --locked -p oreslang-cli --bin attoc -- plan --preview-registry examples/attoc-preview-registry-v1.json --target linux --arch amd64 --abi gnu --emit exe --profile strict-aot --scope host --gc none
