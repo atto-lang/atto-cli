@@ -44,6 +44,7 @@ jobs:
           node --test tools/attoc-capability-v1/*.test.mjs
           node tools/attoc-resolver-delegation-model-v1.mjs
           node tools/attoc-resolver-closure-model-v1.mjs
+          node tools/attoc-resolver-concurrent-publish-model-v1.mjs
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/delegation.rs -o /tmp/attoc-delegation-tests
           /tmp/attoc-delegation-tests
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/artifact_adapter.rs -o /tmp/attoc-artifact-adapter-tests

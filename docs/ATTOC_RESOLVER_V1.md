@@ -57,3 +57,6 @@ The reference closure checker verifies an exact bounded in-memory set of files a
 
 ## Non-authorizing publication reference
 The reference publication API copies a bounded non-shared byte buffer, checks the expected digest, writes and syncs an exclusive temporary file, and uses a hard link to publish without replacing an existing destination. It assumes an exclusively controlled directory and ancestors and an independently pinned digest. It neither launches nor authorizes a compiler; directory fsync/crash durability, cancellation integration, Windows ACL/reparse protection and OS-specific sandboxing are pending. Staging cleanup is best effort; an unlink failure may leave a staging name. The reference is not the production Rust implementation.
+
+## Concurrent no-replace publication model
+Two finite publishers contend with one another and a preexisting destination. The model checks at most one successful publication, matching staged bytes, prior sync, and cancellation exclusion. Deliberately removing overwrite, sync, identity or cancellation guards must produce counterexamples. Atomic publication and exclusively controlled staging are assumptions; neither crash durability nor production cancellation integration is proven. The reference filesystem publication tests are independent of this model.
