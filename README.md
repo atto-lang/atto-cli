@@ -77,3 +77,13 @@ broken explicit override. Examples: `atto coverage list-maps runtime.sqlite`,
 full compile/test workflow remains pending backend support.
 
 The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`, a sibling binary, or PATH. Both commands support the local web console (`serve`) in their respective installed extensions. No web or SQLite dependencies are linked into guest programs.
+
+The same dispatcher supports `atto debugger` via the separately installed
+`atto-debugger` binary (explicit `ATTO_DEBUGGER_CLI`, sibling, then PATH).
+For example `atto debugger summarize < capture.tsv`. Debugger arguments are
+forwarded unchanged, including `--help`, `--version`, `--` and empty arguments;
+the extension owns their meaning. This command is distinct from the proposed
+`atto run app.atto --debugger` runtime activation. This draft adds no listener,
+remote attachment, compiler instrumentation, or runtime activation. Install only
+trusted extension binaries; this dispatcher does not authenticate them or check
+version compatibility. Exact-head tests are required before claiming support.
