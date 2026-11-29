@@ -6,6 +6,7 @@ on:
       - '.github/workflows/attoc-resolver-model-v1.yml'
       - 'tools/attoc-resolver-*-v1.*'
       - 'crates/oreslang-compiler-client/src/**'
+      - 'crates/oreslang-cli/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,3 +39,5 @@ jobs:
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/check_adapter.rs -o /tmp/attoc-adapter-tests
           /tmp/attoc-adapter-tests
           node tools/attoc-resolver-publication-model-v1.mjs
+      - name: Execute public CLI integration tests
+        run: cargo test --locked -p oreslang-cli --test attoc_preview
