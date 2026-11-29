@@ -650,13 +650,17 @@ fn coverage(args: CoverageArgs) -> ExitCode {
     }
     for executable in candidates {
         let mut command = std::process::Command::new(&executable);
-        command.args(&args.args).env("ATTO_COVERAGE_DISPATCH_ACTIVE", "1");
+        command
+            .args(&args.args)
+            .env("ATTO_COVERAGE_DISPATCH_ACTIVE", "1");
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
                 return ExitCode::from(status.code().unwrap_or(2).clamp(1, u8::MAX as i32) as u8);
             }
-            Err(error) if configured.is_none() && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) if configured.is_none() && error.kind() == std::io::ErrorKind::NotFound => {
+                continue
+            }
             Err(error) => {
                 eprintln!("atto coverage: cannot launch coverage extension: {error}");
                 return ExitCode::from(2);
