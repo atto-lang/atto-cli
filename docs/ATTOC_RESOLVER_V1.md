@@ -80,3 +80,5 @@ The pinned atto-target-profiles architecture registry at 13c8461398b39dc368fbc49
 
 ## Bounded subprocess reference
 The Node mock-process module launches only a fixed built-in synthetic fixture with an explicit Node executable, empty environment, no shell or stdin. It enforces a combined stdout/stderr byte budget, timeout and cancellation; it exposes bytes only after successful close. This is test infrastructure, not production native compiler invocation, process-tree containment, or a hard wall-clock bound if the OS fails to terminate the child. No arbitrary executable or compiler command is accepted. Production must independently enforce process-tree termination, sandboxing and trusted immutable toolchain execution.
+
+The finite process model explores successful/nonzero exit, stdout/stderr EOF, combined budget, timeout, cancellation and pipe errors, requiring success only after both streams close with a zero exit and no failure. Four independent weakened guards must produce counterexamples. The model does not establish real operating-system kill or scheduling guarantees.
