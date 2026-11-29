@@ -8,14 +8,14 @@ from pr_analyze import digest_id, fields, require, strict_json
 
 DIGESTS = ('base_map', 'candidate_map', 'compiler_sha256', 'config_sha256',
            'base_artifact_sha256', 'candidate_artifact_sha256',
-           'policy_file_sha256', 'combined_policy_sha256')
+           'policy_file_sha256', 'combined_policy_sha256', 'candidate_request_sha256')
 
 
 def qualify_candidate(result, spec, invoke, coverage):
     """Query B->M coverage and the independent bound semantic policy.
 
-    The two native queries have separate read snapshots. No head receipt is
-    reused as candidate evidence. The caller pins both policy representations.
+    One native query owns the read snapshot. No head receipt is reused as
+    candidate evidence. The caller pins both policy and request identities.
     """
     require(coverage and isinstance(spec, dict) and set(spec) == set(DIGESTS) |
             {'db', 'backend', 'target', 'policy'}, 'invalid candidate runtime pins')
@@ -55,8 +55,20 @@ def qualify_candidate(result, spec, invoke, coverage):
     ids=semantic.get('expected_tests')
     require(isinstance(ids,list) and all(isinstance(x,str) for x in ids) and sorted(ids)==expected,
             'semantic and bound test sets differ')
-    delta = invoke([coverage,'pr','delta',spec['db'],spec['base_map'],spec['candidate_map'],
-                    base_tree,tree,base_manifest,manifest])
+    request={'version':1,'base_map':spec['base_map'],'candidate_map':spec['candidate_map'],
+             'base_tree':base_tree,'candidate_tree':tree,'base_manifest':base_manifest,
+             'candidate_manifest':manifest,'policy':policy}
+    # Serialize the already validated policy, not a mutable external file path.
+    with tempfile.TemporaryDirectory(prefix='atto-candidate-policy-') as d:
+        path=Path(d,'request.json')
+        path.write_bytes(json.dumps(request,ensure_ascii=True,separators=(',',':')).encode('ascii'))
+        atomic=invoke([coverage,'pr','qualify-candidate',spec['db'],str(path)])
+    fields(atomic, {'schema':'atto-pr-candidate-qualification-v1','candidate_map':spec['candidate_map'],
+                    'candidate_tree':tree,'candidate_manifest':manifest,
+                    'candidate_request_sha256':spec['candidate_request_sha256'],
+                    'single_read_transaction':True,'declared_candidate_gate':True,
+                    'g8_certified':False,'merge_eligible':False})
+    delta=atomic.get('coverage_delta')
     fields(delta, {'schema':'atto-pr-coverage-delta-v1','merge_eligible':False,
                    'base_map':spec['base_map'],'head_map':spec['candidate_map'],
                    'base_tree':base_tree,'head_tree':tree,'base_manifest':base_manifest,'head_manifest':manifest,
@@ -64,11 +76,7 @@ def qualify_candidate(result, spec, invoke, coverage):
                    'head_artifact_sha256':spec['candidate_artifact_sha256'],
                    **{k:spec[k] for k in ('compiler_sha256','config_sha256','backend','target')},
                    'head_has_eligible_run':True})
-    # Pass the verified bytes, not a path whose contents could have changed.
-    with tempfile.TemporaryDirectory(prefix='atto-candidate-policy-') as d:
-        path=Path(d,'policy.json')
-        path.write_bytes(raw)
-        gate=invoke([coverage,'qualify-bound-semantic',spec['db'],str(path)])
+    gate=atomic.get('qualification')
     fields(gate, {'schema':'atto-pr-combined-qualification-v1','map_id':spec['candidate_map'],
                   'combined_policy_sha256':spec['combined_policy_sha256'],
                   'declared_combined_gate':True,'g8_certified':False,'merge_eligible':False})
@@ -87,6 +95,7 @@ def qualify_candidate(result, spec, invoke, coverage):
     return {'schema':'atto-pr-candidate-runtime-reference-v1','candidate_tree':tree,
             'candidate_map':spec['candidate_map'],'candidate_manifest':manifest,
             'candidate_artifact_sha256':spec['candidate_artifact_sha256'],
-            'policy_file_sha256':spec['policy_file_sha256'],'coverage_delta':delta,'qualification':gate,
+            'policy_file_sha256':spec['policy_file_sha256'],'candidate_request_sha256':spec['candidate_request_sha256'],
+            'single_read_transaction':True,'coverage_delta':delta,'qualification':gate,
             'status':'DECLARED_BOUND_SEMANTIC_MATCH','merge_eligible':False,
-            'scope':'pinned candidate map, content-bound test set and declared semantic gate; delta and qualification are separate read transactions; no authenticity, complete obligations or merge authorization'}
+            'scope':'pinned candidate map, content-bound test set and declared semantic gate; delta and qualification share one native read snapshot; no authenticity, complete obligations or merge authorization'}
