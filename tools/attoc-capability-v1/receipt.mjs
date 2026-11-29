@@ -4,8 +4,8 @@ const LIMIT = 128 * 1024;
 const REPOS = Object.freeze({java:'java',llvm:'llvm',forge:'forge',rust:'rs',cranelift:'cranelift',js:'js',wasm:'wasm',net:'net',hdl:'hdl',realtime:'realtime',atto:'atto'});
 const fields = ['backend','repository','head','tree','artifact','target','arch','abi','emit','profile','scope','gc','policy_epoch','suite','run_id','attempt','job_id','runner_id','steps','fixture','output','expires'];
 const keys = (v, k) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === k.length && k.every(x => Object.hasOwn(v,x));
-const hex = (v,n) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);
-const token = v => typeof v === 'string' && v.length <= 128 && /^[a-z0-9][a-z0-9._-]*$/.test(v);
+const hex = (v,n) => typeof v === 'string' && v.length === n && !/[^0-9a-f]/.test(v);
+const token = v => typeof v === 'string' && v.length <= 128 && /^[a-z0-9]/.test(v) && !/[^a-z0-9._-]/.test(v);
 const positive = v => Number.isSafeInteger(v) && v > 0;
 const hash = v => createHash('sha256').update(v).digest('hex');
 const deny = reason => ({status:'DENIED',reason,execution_authorized:false,qualification_verified:false});
@@ -25,7 +25,7 @@ export function pae(payload) {
   return Buffer.concat([Buffer.from(`DSSEv1 ${Buffer.byteLength(TYPE)} ${TYPE} ${payload.length} `),payload]);
 }
 function valid(r) {
-  return keys(r,fields) && Object.hasOwn(REPOS,r.backend) && r.repository === `atto-lang/atto-source.${REPOS[r.backend]}` &&
+  return keys(r,fields) && typeof r.backend === 'string' && Object.hasOwn(REPOS,r.backend) && r.repository === `atto-lang/atto-source.${REPOS[r.backend]}` &&
     hex(r.head,40) && hex(r.tree,40) && [r.artifact,r.suite,r.fixture,r.output].every(v=>hex(v,64)) &&
     [r.target,r.arch,r.abi,r.emit].every(token) && ['dev','release','strict-aot','hard-rt'].includes(r.profile) &&
     ['guest','host'].includes(r.scope) && ['allowed','none'].includes(r.gc) && (r.profile !== 'hard-rt' || r.gc === 'none') &&
