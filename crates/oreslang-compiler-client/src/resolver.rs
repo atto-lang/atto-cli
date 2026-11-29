@@ -265,6 +265,16 @@ mod tests {
         assert_eq!(resolve(&Request { target: Target { arch: "arm64", ..TARGET }, ..q }, &[a,b]).unwrap_err(), ResolveError::NoQualifiedBackend);
         assert_eq!(resolve(&Request { backend: Some("forge"), pin: Some(B), ..q }, &[a,b]).unwrap().digest, B);
         assert_eq!(resolve(&q, &[]).unwrap_err(), ResolveError::NoQualifiedBackend);
+        let malformed = Candidate { digest: "bad", rank: 3, ..b };
+        let duplicate = Candidate { rank: 2, ..a };
+        for entries in [[a, duplicate, malformed], [malformed, duplicate, a]] {
+            assert_eq!(
+                resolve(&q, &entries).unwrap_err(),
+                ResolveError::InvalidRegistry
+            );
+        }
+        let max_rank = Candidate { rank: u32::MAX, ..a };
+        assert_eq!(resolve(&q, &[max_rank]).unwrap().rank, u32::MAX);
     }
 
     #[test]

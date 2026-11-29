@@ -14,9 +14,11 @@ export function resolve(request, entries) {
   const identities = new Set(), ranks = new Set();
   for (const e of entries) {
     if (!e || ![e.backend,e.target,e.arch,e.abi,e.emit].every(isToken) || !isDigest(e.digest) ||
-        !Number.isSafeInteger(e.rank) || e.rank < 0 ||
+        !Number.isSafeInteger(e.rank) || e.rank < 0 || e.rank > 0xffffffff ||
         ![e.installed,e.verified,e.release,e.guestAot,e.hostAot,e.guestZeroGc,e.hostZeroGc,e.hardRt].every(x=>typeof x==="boolean") ||
         (e.hostAot&&!e.guestAot) || (e.hostZeroGc&&!e.guestZeroGc)) return fail("invalid-registry");
+  }
+  for (const e of entries) {
     const identity = JSON.stringify([e.backend,e.target,e.arch,e.abi,e.emit,e.digest]);
     if (identities.has(identity) || ranks.has(e.rank)) return fail("ambiguous-registry");
     identities.add(identity); ranks.add(e.rank);
@@ -67,6 +69,12 @@ function verify() {
   assert(resolve({...req,backend:"../llvm"},[a]).reason==="invalid-request","invalid backend");
   assert(resolve({...req,profile:"unknown"},[a]).reason==="invalid-request","invalid profile");
   assert(resolve({...req,pin:digest("a")},[a]).reason==="invalid-request","unscoped pin");
+  assert(resolve(req,[{...a,rank:0x100000000}]).reason==="invalid-registry","rank exceeds u32");
+  assert(resolve(req,[{...a,rank:0xffffffff}]).backend==="llvm","max u32 rank");
+  const invalid={...b,digest:"bad",rank:3};
+  const duplicate={...a,rank:2};
+  assert(resolve(req,[a,duplicate,invalid]).reason==="invalid-registry","malformed precedes duplicate");
+  assert(resolve(req,[invalid,duplicate,a]).reason==="invalid-registry","malformed precedence independent of order");
   return {states,assertions,status:"PASS_BOUNDED_MODEL_ONLY"};
 }
 
