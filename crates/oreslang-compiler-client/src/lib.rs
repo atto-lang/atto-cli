@@ -1,3 +1,4 @@
+pub mod publication;
 pub mod artifact_adapter;
 pub mod delegation;
 pub mod check_adapter;

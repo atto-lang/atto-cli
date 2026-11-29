@@ -49,6 +49,8 @@ jobs:
           /tmp/attoc-delegation-tests
           rustc --edition=2021 --test crates/oreslang-compiler-client/src/artifact_adapter.rs -o /tmp/attoc-artifact-adapter-tests
           /tmp/attoc-artifact-adapter-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/publication.rs -o /tmp/attoc-native-publication-tests
+          /tmp/attoc-native-publication-tests
       - name: Execute public CLI integration tests
         run: |
           cargo test --locked -p oreslang-cli --test attoc_preview
