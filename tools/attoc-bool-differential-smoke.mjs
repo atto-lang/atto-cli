@@ -56,11 +56,15 @@ try{
  }
  for(const e of negative){assert.throws(()=>hdl(hs(e)),/HDL_BOOL_/);assert.throws(()=>rt(rs(e)),/E_RT_BOOL_/);}
  assert.ok(rtlMutation>0);
- const observer='#include <stdio.h>\nint main(void){\n'+cases.map((_,i)=>'printf("%d\\n",(int)entry_'+i+'());').join('\n')+'\nreturn 0;}\n';
+ const observer='#include <stdio.h>\n#include <inttypes.h>\nint main(void){\n'+cases.map((_,i)=>'printf("%" PRId64 "\\n",entry_'+i+'());').join('\n')+'\nreturn 0;}\n';
  const c=functions.join('\n')+observer,expected=cases.map(x=>x[1]).join('\n')+'\n';
  const input=join(scratch,'all.c');writeFileSync(input,c,{flag:'wx'});
  const builds=[];
  for(const opt of ['-O0','-O2']){const exe=join(scratch,'guest'+opt);run(clang,['-std=c11',opt,'-Wall','-Wextra','-Werror',input,'-o',exe]);assert.equal(run(exe,[]),expected);builds.push({opt,artifact_sha256:sha(readFileSync(exe)),observations:cases.length});}
  const mutant=join(scratch,'mutant.c'),mutantExe=join(scratch,'mutant');writeFileSync(mutant,c.replaceAll(' % 2)',' != 0)'),{flag:'wx'});run(clang,['-std=c11','-O2','-Wall','-Wextra','-Werror',mutant,'-o',mutantExe]);const mutated=run(mutantExe,[]).trim().split('\n');assert.equal(mutated.length,cases.length);const nativeMutation=mutated.filter((v,i)=>v!==String(cases[i][1])).length;assert.ok(nativeMutation>0);
- console.log(JSON.stringify({status:'LOCAL_BOUNDED_EXPRESSION_DIFFERENTIAL_PASS',pins,compiler_sha256:{hdl:sha(h),realtime:sha(r)},expressions:cases.length,negative_cases_per_backend:negative.length,rtl_expression_observations:cases.length,native_observations:cases.length*builds.length,builds,rtl_mutant_mismatches:rtlMutation,native_mutant_mismatches:nativeMutation,fixture_evidence_sha256:sha(JSON.stringify(rows)),execution_authorized:false,qualification_verified:false},null,2));
+ // A narrowing observer could mistake 2^32 for 0. Inject the full-width value
+ // into one zero-returning generated fixture and require exact stdout detection.
+ assert.equal(cases[1][1],0);const wide=functions.map((f,i)=>i===1?f.replace('return INT64_C(0);','return INT64_C(4294967296);'):f).join('\n')+observer;
+ const widePath=join(scratch,'wide.c'),wideExe=join(scratch,'wide');writeFileSync(widePath,wide,{flag:'wx'});run(clang,['-std=c11','-O2','-Wall','-Wextra','-Werror',widePath,'-o',wideExe]);const wideValues=run(wideExe,[]).trim().split('\n');assert.equal(wideValues.length,cases.length);assert.equal(wideValues[1],'4294967296');assert.equal(wideValues.filter((v,i)=>v!==String(cases[i][1])).length,1);
+ console.log(JSON.stringify({status:'LOCAL_BOUNDED_EXPRESSION_DIFFERENTIAL_PASS',pins,compiler_sha256:{hdl:sha(h),realtime:sha(r)},expressions:cases.length,negative_cases_per_backend:negative.length,rtl_expression_observations:cases.length,native_observations:cases.length*builds.length,builds,rtl_mutant_mismatches:rtlMutation,native_mutant_mismatches:nativeMutation,wide_observer_mutant_detected:true,fixture_evidence_sha256:sha(JSON.stringify(rows)),execution_authorized:false,qualification_verified:false},null,2));
 }finally{rmSync(scratch,{recursive:true,force:true});}
