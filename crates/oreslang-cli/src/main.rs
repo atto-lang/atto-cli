@@ -33,6 +33,8 @@ enum Command {
     Coverage(CoverageArgs),
     /// Query compiler-native static and runtime semantic indexes.
     Index(CoverageArgs),
+    /// Inspect offline diagnostic captures using the separately installed debugger.
+    Debugger(CoverageArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -480,6 +482,12 @@ fn parse_cli() -> Cli {
 }
 
 fn main() -> ExitCode {
+    // The debugger owns its options, including --help, --version and literal --.
+    // Bypass clap only for this exact subcommand in the first argument position.
+    let mut raw = std::env::args_os().skip(1);
+    if raw.next().as_deref() == Some(std::ffi::OsStr::new("debugger")) {
+        return debugger(CoverageArgs { args: raw.collect() });
+    }
     match parse_cli().command {
         Command::Check(args) => check(args),
         Command::BorrowCheck(args) => borrow_check::run(args),
@@ -492,6 +500,7 @@ fn main() -> ExitCode {
             "ATTO_INDEX_CLI",
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
+        Command::Debugger(args) => debugger(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
@@ -630,6 +639,10 @@ fn test(args: TestArgs) -> ExitCode {
     }
     eprintln!("atto test: no atto-test or oreslang-test executable found on PATH; install atto-test or set ATTO_TEST_CLI");
     ExitCode::from(2)
+}
+
+fn debugger(args: CoverageArgs) -> ExitCode {
+    extension(args, "debugger", "ATTO_DEBUGGER_CLI", "ATTO_DEBUGGER_DISPATCH_ACTIVE")
 }
 
 fn coverage(args: CoverageArgs) -> ExitCode {
