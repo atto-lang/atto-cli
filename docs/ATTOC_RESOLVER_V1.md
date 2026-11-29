@@ -85,3 +85,5 @@ The finite process model explores successful/nonzero exit, stdout/stderr EOF, co
 
 ## Coarse artifact family check
 Native Rust and Node reference header classifiers admit bounded little-endian ELF relocatable objects with ordinary section table extent checks, or Wasm v1 container headers. Six fixed Clang cross-target C fixture objects exercise the reference classifier. ARMv7 Linux and Thumb bare-metal deliberately share the same coarse ELF32 ARM family; header matching cannot prove exact architecture subtype, calling ABI, linkage, OS, dependency closure, AOT or execution safety. Wasm magic/version does not distinguish relocatable object from a runnable module. No production execution admission is connected to this check. Native Rust tests are required separately.
+
+The independent finite header oracle enumerates four ELF class values and every 16-bit machine ID (262,144 pairs), expecting exactly four matching pairs. This checks the Node reference implementation against a finite header vocabulary, not the complete ELF format or native Rust refinement.
