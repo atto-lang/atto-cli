@@ -207,6 +207,34 @@ mod tests {
     }
 
     #[test]
+    fn shared_transaction_has_only_one_publication() {
+        let f = Fixture::new();
+        let p = Publication::default();
+        let (a,b) = std::thread::scope(|s| {
+            let a = s.spawn(|| p.publish(&f.0, "first.o", b"a"));
+            let b = s.spawn(|| p.publish(&f.0, "second.o", b"b"));
+            (a.join().unwrap(), b.join().unwrap())
+        });
+        assert_ne!(a.is_ok(), b.is_ok());
+        assert_eq!(if a.is_ok() { b } else { a }, Err(PublishError::AlreadyPublished));
+        assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn preserve_symlink_and_reject_symlink_directory() {
+        use std::os::unix::fs::symlink;
+        let f = Fixture::new();
+        fs::write(f.0.join("original"), b"old").unwrap();
+        symlink(f.0.join("original"), f.0.join("guest.o")).unwrap();
+        assert_eq!(Publication::default().publish(&f.0, "guest.o", b"new"), Err(PublishError::DestinationExists));
+        assert_eq!(fs::read(f.0.join("original")).unwrap(), b"old");
+        assert!(fs::symlink_metadata(f.0.join("guest.o")).unwrap().file_type().is_symlink());
+        symlink(&f.0, f.0.join("alias")).unwrap();
+        assert_eq!(Publication::default().publish(&f.0.join("alias"), "other.o", b"new"), Err(PublishError::InvalidInput));
+    }
+
+    #[test]
     fn cancel_racing_publication_is_linearizable() {
         let f = Fixture::new();
         let p = Publication::default();

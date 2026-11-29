@@ -23,18 +23,19 @@ function check(source){
  const dims=Array.from({length:5},(_,i)=>[...new Set([...expected.map(x=>x[i]),"unknown"])]);
  dims[0].push("java","wasm","atto");
  let count=0,accepted=0;
- const mutations={ignoreAbi:false,ignoreArch:false,ignoreEmit:false,ignoreBackend:false,remap:false};
+ const mutations={ignoreAbi:false,ignoreArch:false,ignoreEmit:false,ignoreBackend:false,ignorePlatform:false,remap:false};
  function walk(t){
   if(t.length!==5){for(const v of dims[t.length])walk([...t,v]);return;}
   count++;
   const e=oracle.get(key(t)),a=table.get(key(t));
   if(a!==e)throw Error("route mismatch "+key(t));
   if(e)accepted++;
-  for(const [name,i] of [["ignoreAbi",3],["ignoreArch",2],["ignoreEmit",4],["ignoreBackend",0]]){
+  for(const [name,i] of [["ignoreAbi",3],["ignoreArch",2],["ignoreEmit",4],["ignoreBackend",0],["ignorePlatform",1]]){
     const found=actual.find(row=>t.every((v,k)=>k===i||v===row[k]))?.[5];
     if(found!==e)mutations[name]=true;
   }
-  if(e&&e!==actual.find(row=>key(row)===key(t))?.[5]+"_WRONG")mutations.remap=true;
+  const remapped=table.get(key(t))===actual[0][5]?actual[1][5]:table.get(key(t));
+  if(remapped!==e)mutations.remap=true;
  }
  walk([]);
  if(accepted!==12||Object.values(mutations).some(x=>!x))throw Error("missing control");
