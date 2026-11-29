@@ -486,7 +486,12 @@ fn main() -> ExitCode {
         Command::Run(args) => run(args),
         Command::Test(args) => test(args),
         Command::Coverage(args) => coverage(args),
-        Command::Index(args) => extension(args, "index", "ATTO_INDEX_CLI", "ATTO_INDEX_DISPATCH_ACTIVE"),
+        Command::Index(args) => extension(
+            args,
+            "index",
+            "ATTO_INDEX_CLI",
+            "ATTO_INDEX_DISPATCH_ACTIVE",
+        ),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
@@ -628,7 +633,12 @@ fn test(args: TestArgs) -> ExitCode {
 }
 
 fn coverage(args: CoverageArgs) -> ExitCode {
-    extension(args, "coverage", "ATTO_COVERAGE_CLI", "ATTO_COVERAGE_DISPATCH_ACTIVE")
+    extension(
+        args,
+        "coverage",
+        "ATTO_COVERAGE_CLI",
+        "ATTO_COVERAGE_DISPATCH_ACTIVE",
+    )
 }
 
 fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &str) -> ExitCode {
@@ -657,9 +667,7 @@ fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &st
     }
     for executable in candidates {
         let mut command = std::process::Command::new(&executable);
-        command
-            .args(&args.args)
-            .env(active_env, "1");
+        command.args(&args.args).env(active_env, "1");
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
