@@ -8,6 +8,7 @@ on:
       - 'crates/oreslang-compiler-client/src/**'
       - 'crates/oreslang-cli/**'
       - 'tools/attoc-capability-v1/**'
+      - 'formal/attoc/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,6 +57,7 @@ jobs:
       - name: Execute public CLI integration tests
         run: |
           cargo test --locked -p oreslang-compiler-client route_binding::tests
+          cargo test --locked -p oreslang-compiler-client machine_target::tests
           cargo test --locked -p oreslang-cli --test attoc_preview
           cargo run --locked -p oreslang-cli --bin attoc -- list-backends
           cargo run --locked -p oreslang-cli --bin attoc -- plan --preview-registry examples/attoc-preview-registry-v1.json --target linux --arch amd64 --abi gnu --emit exe --profile strict-aot --scope host --gc none
