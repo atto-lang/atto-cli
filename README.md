@@ -87,3 +87,7 @@ the extension owns their meaning. This command is distinct from the proposed
 remote attachment, compiler instrumentation, or runtime activation. Install only
 trusted extension binaries; this dispatcher does not authenticate them or check
 version compatibility. Exact-head tests are required before claiming support.
+
+### Experimental compile-only coverage build
+
+`atto build --coverage=functions --compiler attoc main.atto -o main.wasm` invokes a trusted installed compiler without executing the guest. Only the single-module Rust/Wasm function pilot is supported. The CLI checks bounded Wasm framing, the embedded function inventory and dense getter export names, then publishes a new output via an atomic no-clobber hard link. Existing outputs are refused. No raw backend flags, full mode, source map generation, whole Wasm validation, compiler provenance, hard compile deadline or G8 certification is provided by this bridge. The collector performs further checks. Ordinary build profiles are not implemented by this command yet.
