@@ -87,3 +87,7 @@ the extension owns their meaning. This command is distinct from the proposed
 remote attachment, compiler instrumentation, or runtime activation. Install only
 trusted extension binaries; this dispatcher does not authenticate them or check
 version compatibility. Exact-head tests are required before claiming support.
+
+### Experimental instrumented build
+
+`atto build main.atto --coverage=functions --compiler /path/to/attoc -o main.wasm` invokes the explicit trusted single-file Wasm compiler with the function-coverage flag and captures its stdout. Only an artifact with the expected function inventory and dense function exports is published to a new output path. Existing output is not replaced. Full coverage, raw compiler prefixes, generic build profiles and project orchestration are not supported by this slice. Artifact framing checks are not full Wasm validation or source provenance; the collector independently validates getter signatures. No guest dependency or mandatory JIT introduced.
