@@ -227,6 +227,27 @@ mod tests {
         b
     }
     #[test]
+    fn publication_is_atomic_no_clobber() {
+        let root = std::env::temp_dir().join(format!("atto-build-publication-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let output = root.join("out.wasm");
+        let a = vec![1u8; 4096];
+        let b = vec![2u8; 8192];
+        let (x, y) = std::thread::scope(|scope| {
+            let x = scope.spawn(|| publish(&output, &a));
+            let y = scope.spawn(|| publish(&output, &b));
+            (x.join().unwrap(), y.join().unwrap())
+        });
+        assert_ne!(x.is_ok(), y.is_ok());
+        assert_eq!(fs::read(&output).unwrap(), if x.is_ok() { a } else { b });
+        let before = fs::read(&output).unwrap();
+        assert!(publish(&output, b"other").is_err());
+        assert_eq!(fs::read(&output).unwrap(), before);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn inventory_fails_closed() {
         assert!(inventory(&fixture("__atto_cov_fn_0", 1)).is_ok());
         for (slot,count) in [("__atto_cov_fn_1",1),("__atto_cov_fn_00",1),("__atto_cov_0",1),("__atto_cov_fn_0",2),("__atto_cov_fn_0",0)] {
