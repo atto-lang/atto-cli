@@ -118,14 +118,26 @@ fn inventory(mut bytes: &[u8]) -> io::Result<()> {
                     main = Some(index);
                 }
                 if s.starts_with("__atto_cov_") {
-                    let suffix = s.strip_prefix("__atto_cov_fn_").ok_or_else(|| invalid("mixed counter ABI"))?;
-                    let ordinal = suffix.parse::<usize>().map_err(|_| invalid("invalid counter ordinal"))?;
-                    if kind != 0 || ordinal >= 4096 || suffix != ordinal.to_string() || !slots.insert(ordinal) || !getter_indices.insert(index) {
+                    let suffix = s
+                        .strip_prefix("__atto_cov_fn_")
+                        .ok_or_else(|| invalid("mixed counter ABI"))?;
+                    let ordinal = suffix
+                        .parse::<usize>()
+                        .map_err(|_| invalid("invalid counter ordinal"))?;
+                    if kind != 0
+                        || ordinal >= 4096
+                        || suffix != ordinal.to_string()
+                        || !slots.insert(ordinal)
+                        || !getter_indices.insert(index)
+                    {
                         return Err(invalid("invalid function counter export"));
                     }
                 }
             }
-            if main.is_none() || main.is_some_and(|i| getter_indices.contains(&i)) || !payload.is_empty() {
+            if main.is_none()
+                || main.is_some_and(|i| getter_indices.contains(&i))
+                || !payload.is_empty()
+            {
                 return Err(invalid("invalid export inventory"));
             }
             exports = Some(slots);
@@ -141,7 +153,10 @@ fn inventory(mut bytes: &[u8]) -> io::Result<()> {
 fn publish(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // Stage in the output directory, then atomically create a new name.
     // hard_link fails if the target already exists; never replace it.
-    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     for i in 0..128 {
         let stage = dir.join(format!(".atto-build-{}-{i}.tmp", std::process::id()));
         let mut file = match OpenOptions::new().write(true).create_new(true).open(&stage) {
@@ -158,7 +173,10 @@ fn publish(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let cleanup = fs::remove_file(&stage);
         // The publication succeeded even if removal of the staging name fails.
         if result.is_ok() && cleanup.is_err() {
-            eprintln!("atto build: could not remove staging file {}", stage.display());
+            eprintln!(
+                "atto build: could not remove staging file {}",
+                stage.display()
+            );
         }
         return result;
     }
@@ -175,7 +193,9 @@ fn compile(args: BuildArgs) -> io::Result<()> {
     if fs::symlink_metadata(&args.output).is_ok() {
         return Err(invalid("output already exists"));
     }
-    let mode = match args.coverage { Mode::Functions => "--coverage=functions" };
+    let mode = match args.coverage {
+        Mode::Functions => "--coverage=functions",
+    };
     let mut child = Command::new(&args.compiler)
         .arg(mode)
         .arg(&source)
@@ -184,8 +204,12 @@ fn compile(args: BuildArgs) -> io::Result<()> {
         .stderr(Stdio::inherit())
         .spawn()?;
     let mut bytes = Vec::new();
-    let read = child.stdout.take().expect("piped stdout")
-        .take((MAX_ARTIFACT + 1) as u64).read_to_end(&mut bytes);
+    let read = child
+        .stdout
+        .take()
+        .expect("piped stdout")
+        .take((MAX_ARTIFACT + 1) as u64)
+        .read_to_end(&mut bytes);
     if read.is_err() || bytes.len() > MAX_ARTIFACT {
         let _ = child.kill();
         let _ = child.wait();
@@ -227,13 +251,16 @@ mod tests {
         let mut meta = vec![INVENTORY.len() as u8];
         meta.extend(INVENTORY.as_bytes());
         meta.push(count);
-        for _ in 0..count { meta.extend([1,b'f']); }
+        for _ in 0..count {
+            meta.extend([1, b'f']);
+        }
         section(0, &meta, &mut b);
         b
     }
     #[test]
     fn publication_is_atomic_no_clobber() {
-        let root = std::env::temp_dir().join(format!("atto-build-publication-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("atto-build-publication-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let output = root.join("out.wasm");
         let a = vec![1u8; 4096];
@@ -255,8 +282,14 @@ mod tests {
     #[test]
     fn inventory_fails_closed() {
         assert!(inventory(&fixture("__atto_cov_fn_0", 1)).is_ok());
-        for (slot,count) in [("__atto_cov_fn_1",1),("__atto_cov_fn_00",1),("__atto_cov_0",1),("__atto_cov_fn_0",2),("__atto_cov_fn_0",0)] {
-            assert!(inventory(&fixture(slot,count)).is_err());
+        for (slot, count) in [
+            ("__atto_cov_fn_1", 1),
+            ("__atto_cov_fn_00", 1),
+            ("__atto_cov_0", 1),
+            ("__atto_cov_fn_0", 2),
+            ("__atto_cov_fn_0", 0),
+        ] {
+            assert!(inventory(&fixture(slot, count)).is_err());
         }
         assert!(inventory(b"\0asm\x01\0\0\0").is_err());
         let good = fixture("__atto_cov_fn_0", 1);
@@ -264,7 +297,10 @@ mod tests {
             assert!(inventory(&good[..n]).is_err(), "truncated at {n}");
         }
         let mut alias = good.clone();
-        let offset = alias.windows(b"__atto_cov_fn_0".len()).position(|w| w == b"__atto_cov_fn_0").unwrap();
+        let offset = alias
+            .windows(b"__atto_cov_fn_0".len())
+            .position(|w| w == b"__atto_cov_fn_0")
+            .unwrap();
         alias[offset + b"__atto_cov_fn_0".len() + 1] = 0;
         assert!(inventory(&alias).is_err(), "getter aliases main");
         let mut wrong_kind = good;
