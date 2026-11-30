@@ -101,26 +101,31 @@ fn inventory(mut bytes: &[u8]) -> io::Result<()> {
                 return Err(invalid("export budget exceeded"));
             }
             let mut slots = std::collections::BTreeSet::new();
-            let mut main = false;
+            let mut main = None;
+            let mut names = std::collections::BTreeSet::new();
+            let mut getter_indices = std::collections::BTreeSet::new();
             for _ in 0..n {
                 let s = name(&mut payload, false)?;
                 let kind = take(&mut payload, 1)?[0];
-                let _index = leb(&mut payload, false)?;
+                let index = leb(&mut payload, false)?;
+                if !names.insert(s) {
+                    return Err(invalid("duplicate export name"));
+                }
                 if s == "main" {
-                    if kind != 0 || main {
+                    if kind != 0 || main.is_some() {
                         return Err(invalid("invalid main export"));
                     }
-                    main = true;
+                    main = Some(index);
                 }
                 if s.starts_with("__atto_cov_") {
                     let suffix = s.strip_prefix("__atto_cov_fn_").ok_or_else(|| invalid("mixed counter ABI"))?;
                     let ordinal = suffix.parse::<usize>().map_err(|_| invalid("invalid counter ordinal"))?;
-                    if kind != 0 || ordinal >= 4096 || suffix != ordinal.to_string() || !slots.insert(ordinal) {
+                    if kind != 0 || ordinal >= 4096 || suffix != ordinal.to_string() || !slots.insert(ordinal) || !getter_indices.insert(index) {
                         return Err(invalid("invalid function counter export"));
                     }
                 }
             }
-            if !main || !payload.is_empty() {
+            if main.is_none() || main.is_some_and(|i| getter_indices.contains(&i)) || !payload.is_empty() {
                 return Err(invalid("invalid export inventory"));
             }
             exports = Some(slots);
@@ -254,5 +259,16 @@ mod tests {
             assert!(inventory(&fixture(slot,count)).is_err());
         }
         assert!(inventory(b"\0asm\x01\0\0\0").is_err());
+        let good = fixture("__atto_cov_fn_0", 1);
+        for n in 0..good.len() {
+            assert!(inventory(&good[..n]).is_err(), "truncated at {n}");
+        }
+        let mut alias = good.clone();
+        let offset = alias.windows(b"__atto_cov_fn_0".len()).position(|w| w == b"__atto_cov_fn_0").unwrap();
+        alias[offset + b"__atto_cov_fn_0".len() + 1] = 0;
+        assert!(inventory(&alias).is_err(), "getter aliases main");
+        let mut wrong_kind = good;
+        wrong_kind[offset + b"__atto_cov_fn_0".len()] = 3;
+        assert!(inventory(&wrong_kind).is_err(), "getter is a global");
     }
 }
