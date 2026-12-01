@@ -382,7 +382,9 @@ fn validate_compiler_arg(raw: &str) -> Result<OsString, String> {
         || raw == "--deadline-miss"
         || raw.starts_with("--deadline-miss=");
     if scheduler_policy {
-        return Err("scheduler policy flags must use first-class CLI options, not --compiler-arg".into());
+        return Err(
+            "scheduler policy flags must use first-class CLI options, not --compiler-arg".into(),
+        );
     }
     Ok(OsString::from(raw))
 }
