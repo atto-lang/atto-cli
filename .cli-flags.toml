@@ -153,3 +153,67 @@ env = "ORESLANG_BUILD_FREESTANDING"
 aliases = ["freestanding"]
 type = "bool"
 help = "Forbid hosted stdlib roots and implicit OS/libc target providers."
+
+# Candidate scheduler config v1. Structured parser migration (#9) must
+# consume provided_flags (argv provenance), not ambient env or defaults.
+# These schema declarations alone do NOT enable scheduling or runtime launch.
+
+[flags.scheduler_mode]
+env = "ATTO_SCHEDULER_MODE"
+aliases = ["scheduler-mode"]
+type = "string"
+help = "Scheduler policy: 0/auto, 1/fifo, 2/round-robin, 3/work-stealing, 11/deterministic; edf candidate."
+
+[flags.clock_mode]
+env = "ATTO_CLOCK_MODE"
+aliases = ["clock-mode"]
+type = "string"
+help = "Clock policy: wall-clock, virtual, accelerated, step, event-driven, replay."
+
+[flags.scheduler_threads]
+env = "ATTO_SCHEDULER_THREADS"
+aliases = ["scheduler-threads"]
+type = "string"
+help = "Positive worker count subject to authenticated runtime ceilings."
+
+[flags.scheduler_quantum]
+env = "ATTO_SCHEDULER_QUANTUM"
+aliases = ["scheduler-quantum"]
+type = "string"
+help = "Positive cooperative reduction budget."
+
+[flags.scheduler_queue_bound]
+env = "ATTO_SCHEDULER_QUEUE_BOUND"
+aliases = ["scheduler-queue-bound"]
+type = "string"
+help = "Positive ready queue bound subject to runtime ceilings."
+
+[flags.scheduler_seed]
+env = "ATTO_SCHEDULER_SEED"
+aliases = ["scheduler-seed"]
+type = "string"
+help = "Unsigned 32-bit deterministic seed; not a replay trace."
+
+[flags.time_scale]
+env = "ATTO_TIME_SCALE"
+aliases = ["time-scale"]
+type = "string"
+help = "Positive rational N/D or integer, only for accelerated clock."
+
+[flags.deadline_miss]
+env = "ATTO_DEADLINE_MISS"
+aliases = ["deadline-miss"]
+type = "string"
+help = "Deadline violation action: warn, panic, stop."
+
+[flags.scheduler_backlog]
+env = "ATTO_SCHEDULER_BACKLOG"
+aliases = ["scheduler-backlog"]
+type = "string"
+help = "Periodic backlog action: catch-up, skip, coalesce, stop."
+
+[flags.scheduler_max_catch_up]
+env = "ATTO_SCHEDULER_MAX_CATCH_UP"
+aliases = ["scheduler-max-catch-up"]
+type = "string"
+help = "Explicit catch-up cap 1..1024."
