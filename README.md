@@ -63,3 +63,27 @@ The historical predecessor was `ores-truffle-oreslang/oreslang-cli`. This reposi
 Language build/check/execute developer CLI and compiler invocation contracts belong here; production deployment orchestration and billing do not. [atto-lang](https://github.com/atto-lang) maintains language, portable libraries and tooling; [atto-co](https://github.com/atto-co) separately governs commercial deployment, tenant infrastructure, identity, marketplace and billing. Any further original-ID transfer or commercial carve-out requires separate owner authorization and independent security review. This document authorizes no transfer or private-source mirror.
 
 Before an authorized transfer, coordinate in [migration issue #26](https://github.com/ores-truffle-oreslang/.github/issues/26) and review the authorized runbook. Record source/target administrators, numeric ID, exact SHA/tree, history, visibility, access, rulesets, open PRs/issues, releases, packages, consumers, CI/billing/runners, secrets, deploy keys, apps, webhooks, Pages and rollback ownership. Verify unchanged ID/history/tree and restored controls afterward; execute exact-head tests before changing consumers. Zero-step jobs are NOT_EXECUTED; host-only and source-free checks do not certify compiled guest execution or production capabilities.
+
+## Coverage extension (draft)
+
+The public command is `atto coverage`. The Rust CLI launches the separately
+installed coverage extension executable (internal name `atto-coverage`),
+first using an explicit `ATTO_COVERAGE_CLI` override, otherwise a sibling of the
+CLI executable, then PATH. No shell sourcing, downloading or project scripts.
+Arguments, working directory, stdio and child exit status are preserved; a
+missing or interrupted extension is inconclusive (exit 2). No fallback from a
+broken explicit override. Examples: `atto coverage list-maps runtime.sqlite`,
+`atto coverage mcp runtime.sqlite`. Bare `atto coverage` is forwarded; the
+full compile/test workflow remains pending backend support.
+
+The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`, a sibling binary, or PATH. Both commands support the local web console (`serve`) in their respective installed extensions. No web or SQLite dependencies are linked into guest programs.
+
+The same dispatcher supports `atto debugger` via the separately installed
+`atto-debugger` binary (explicit `ATTO_DEBUGGER_CLI`, sibling, then PATH).
+For example `atto debugger summarize < capture.tsv`. Debugger arguments are
+forwarded unchanged, including `--help`, `--version`, `--` and empty arguments;
+the extension owns their meaning. This command is distinct from the proposed
+`atto run app.atto --debugger` runtime activation. This draft adds no listener,
+remote attachment, compiler instrumentation, or runtime activation. Install only
+trusted extension binaries; this dispatcher does not authenticate them or check
+version compatibility. Exact-head tests are required before claiming support.
