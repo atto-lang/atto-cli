@@ -750,18 +750,31 @@ mod tests {
     #[test]
     fn scheduler_policy_cannot_bypass_typed_admission_via_raw_prefix() {
         for raw in [
-            "--scheduler-mode=3", "--scheduler-mode", "--scheduler-threads=8",
-            "--scheduler-quantum=1", "--scheduler-queue-bound=1",
-            "--scheduler-seed=0", "--scheduler-backlog=catch-up",
-            "--scheduler-max-catch-up=2", "--clock-mode", "--clock-mode=virtual",
-            "--time-scale", "--time-scale=2/1", "--deadline-miss", "--deadline-miss=panic",
+            "--scheduler-mode=3",
+            "--scheduler-mode",
+            "--scheduler-threads=8",
+            "--scheduler-quantum=1",
+            "--scheduler-queue-bound=1",
+            "--scheduler-seed=0",
+            "--scheduler-backlog=catch-up",
+            "--scheduler-max-catch-up=2",
+            "--clock-mode",
+            "--clock-mode=virtual",
+            "--time-scale",
+            "--time-scale=2/1",
+            "--deadline-miss",
+            "--deadline-miss=panic",
         ] {
             assert!(validate_compiler_arg(raw).is_err(), "must reject {raw}");
         }
         assert!(validate_compiler_arg("--internal").is_ok());
         assert!(Cli::try_parse_from([
-            "atto", "run", "--compiler-arg=--scheduler-mode=3", "demo.atto"
-        ]).is_err());
+            "atto",
+            "run",
+            "--compiler-arg=--scheduler-mode=3",
+            "demo.atto"
+        ])
+        .is_err());
     }
 
     #[test]
