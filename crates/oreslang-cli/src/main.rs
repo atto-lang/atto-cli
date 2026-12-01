@@ -368,9 +368,18 @@ fn validate_compiler_arg(raw: &str) -> Result<OsString, String> {
         || raw.starts_with("--hard-rt=")
         || raw == "--freestanding"
         || raw.starts_with("--freestanding=")
-        || raw.starts_with("--ores-");
+        || raw.starts_with("--ores-")
+        // Scheduler policy must not bypass typed admission via raw backend
+        // prefix arguments while the flags-2-env migration is pending.
+        || raw.starts_with("--scheduler-")
+        || raw == "--clock-mode"
+        || raw.starts_with("--clock-mode=")
+        || raw == "--time-scale"
+        || raw.starts_with("--time-scale=")
+        || raw == "--deadline-miss"
+        || raw.starts_with("--deadline-miss=");
     if forbidden {
-        return Err("permission, isolate, and build-profile policy flags must use first-class CLI options, not --compiler-arg".into());
+        return Err("permission, isolate, build-profile and scheduler policy flags must use first-class CLI options, not --compiler-arg".into());
     }
     Ok(OsString::from(raw))
 }
@@ -736,6 +745,23 @@ mod tests {
             }
         }
         assert_eq!(checked, 3 * 19, "all permission flags must be audited");
+    }
+
+    #[test]
+    fn scheduler_policy_cannot_bypass_typed_admission_via_raw_prefix() {
+        for raw in [
+            "--scheduler-mode=3", "--scheduler-mode", "--scheduler-threads=8",
+            "--scheduler-quantum=1", "--scheduler-queue-bound=1",
+            "--scheduler-seed=0", "--scheduler-backlog=catch-up",
+            "--scheduler-max-catch-up=2", "--clock-mode", "--clock-mode=virtual",
+            "--time-scale", "--time-scale=2/1", "--deadline-miss", "--deadline-miss=panic",
+        ] {
+            assert!(validate_compiler_arg(raw).is_err(), "must reject {raw}");
+        }
+        assert!(validate_compiler_arg("--internal").is_ok());
+        assert!(Cli::try_parse_from([
+            "atto", "run", "--compiler-arg=--scheduler-mode=3", "demo.atto"
+        ]).is_err());
     }
 
     #[test]
