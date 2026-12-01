@@ -368,18 +368,21 @@ fn validate_compiler_arg(raw: &str) -> Result<OsString, String> {
         || raw.starts_with("--hard-rt=")
         || raw == "--freestanding"
         || raw.starts_with("--freestanding=")
-        || raw.starts_with("--ores-")
-        // Scheduler policy must not bypass typed admission via raw backend
-        // prefix arguments while the flags-2-env migration is pending.
-        || raw.starts_with("--scheduler-")
+        || raw.starts_with("--ores-");
+    if forbidden {
+        return Err("permission, isolate, and build-profile policy flags must use first-class CLI options, not --compiler-arg".into());
+    }
+    // Scheduler policy must not bypass typed admission via raw backend
+    // prefix arguments while the flags-2-env migration is pending.
+    let scheduler_policy = raw.starts_with("--scheduler-")
         || raw == "--clock-mode"
         || raw.starts_with("--clock-mode=")
         || raw == "--time-scale"
         || raw.starts_with("--time-scale=")
         || raw == "--deadline-miss"
         || raw.starts_with("--deadline-miss=");
-    if forbidden {
-        return Err("permission, isolate, build-profile and scheduler policy flags must use first-class CLI options, not --compiler-arg".into());
+    if scheduler_policy {
+        return Err("scheduler policy flags must use first-class CLI options, not --compiler-arg".into());
     }
     Ok(OsString::from(raw))
 }
