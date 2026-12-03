@@ -38,7 +38,26 @@ fn preserves_literal_arguments_and_child_status() {
     assert_eq!(out.status.code(), Some(17));
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "<--help>\n<-->\n<>\n<a b>\n");
     assert!(out.stderr.is_empty());
+    let out = cli().env("ATTO_ENV_CLI", &exe).args(["venv", "--help", "--", "", "a b"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(17));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "<--help>\n<-->\n<>\n<a b>\n");
+    let out = cli().env("ATTO_ENV_CLI", &exe).args(["develop", "--command", "/absolute/path", "--", "", "a b"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(17));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "<develop>\n<--command>\n</absolute/path>\n<-->\n<>\n<a b>\n");
+    assert!(out.stderr.is_empty());
     let out = cli().env("ATTO_ENV_CLI", dir.0.join("nonexistent")).args(["env", "list"]).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot launch env extension"));
+}
+
+#[test]
+fn aliases_share_override_and_recursion_policy() {
+    for command in ["venv", "develop"] {
+        let out = cli().env("ATTO_ENV_CLI", "").args([command, "--help"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("ATTO_ENV_CLI must not be empty"));
+        let out = cli().env("ATTO_ENV_DISPATCH_ACTIVE", "1").args([command, "--help"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("recursive extension dispatch refused"));
+    }
 }
