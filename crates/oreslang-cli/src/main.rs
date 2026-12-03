@@ -35,6 +35,11 @@ enum Command {
     Index(CoverageArgs),
     /// Inspect offline diagnostic captures using the separately installed debugger.
     Debugger(CoverageArgs),
+    /// Manage project environments via the separately installed atto-env extension.
+    #[command(visible_alias = "venv")]
+    Env(CoverageArgs),
+    /// Run an explicit command in a project environment (metadata preview).
+    Develop(CoverageArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -499,7 +504,15 @@ fn main() -> ExitCode {
     // The debugger owns its options, including --help, --version and literal --.
     // Bypass clap only for this exact subcommand in the first argument position.
     let mut raw = std::env::args_os().skip(1);
-    if raw.next().as_deref() == Some(std::ffi::OsStr::new("debugger")) {
+    let first = raw.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new("env"))
+        || first.as_deref() == Some(std::ffi::OsStr::new("venv")) {
+        return environment(CoverageArgs { args: raw.collect() });
+    }
+    if first.as_deref() == Some(std::ffi::OsStr::new("develop")) {
+        return develop(CoverageArgs { args: raw.collect() });
+    }
+    if first.as_deref() == Some(std::ffi::OsStr::new("debugger")) {
         return debugger(CoverageArgs {
             args: raw.collect(),
         });
@@ -517,6 +530,8 @@ fn main() -> ExitCode {
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
         Command::Debugger(args) => debugger(args),
+        Command::Env(args) => environment(args),
+        Command::Develop(args) => develop(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
@@ -655,6 +670,15 @@ fn test(args: TestArgs) -> ExitCode {
     }
     eprintln!("atto test: no atto-test or oreslang-test executable found on PATH; install atto-test or set ATTO_TEST_CLI");
     ExitCode::from(2)
+}
+
+fn environment(args: CoverageArgs) -> ExitCode {
+    extension(args, "env", "ATTO_ENV_CLI", "ATTO_ENV_DISPATCH_ACTIVE")
+}
+
+fn develop(mut args: CoverageArgs) -> ExitCode {
+    args.args.insert(0, OsString::from("develop"));
+    environment(args)
 }
 
 fn debugger(args: CoverageArgs) -> ExitCode {
