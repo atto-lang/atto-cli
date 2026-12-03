@@ -1,3 +1,15 @@
+#[cfg(test)]
+mod native_process;
+pub mod wasm_scalar;
+pub mod object_format;
+pub mod machine_target;
+pub mod route_binding;
+pub mod publication;
+pub mod artifact_adapter;
+pub mod delegation;
+pub mod check_adapter;
+pub mod resolver;
+
 use oreslang_protocol::{Diagnostic, DiagnosticRange, DiagnosticSeverity};
 use regex::Regex;
 use std::env;
