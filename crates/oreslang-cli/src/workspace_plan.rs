@@ -42,6 +42,11 @@ struct Preview {
     release_authorized: bool,
 }
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
+    // Explicit local inputs only. This is not a hostile-filesystem sandbox:
+    // the caller must keep these paths stable during the preview.
+    if !std::fs::symlink_metadata(path).map_err(|e| e.to_string())?.is_file() {
+        return Err("input must be a regular non-symlink file".into());
+    }
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("input must be a regular file".into());
@@ -74,7 +79,7 @@ fn preview(base: Graph, head: Graph, changes: Vec<String>) -> Result<Preview, St
         release_authorized: false })
 }
 pub fn run(args: PlanArgs) -> ExitCode {
-    let result = (|| {
+    let result: Result<String, String> = (|| {
         let plan = preview(read_json(&args.base_graph)?, read_json(&args.head_graph)?,
             read_json(&args.changed_paths)?)?;
         serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())
