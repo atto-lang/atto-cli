@@ -1,4 +1,5 @@
 mod borrow_check;
+mod workspace_plan;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_compiler_client::{CompilerClient, CompilerCommand};
@@ -41,6 +42,8 @@ enum Command {
     Doctor(DoctorArgs),
     /// Print the AttoLang CLI version.
     Version,
+    /// Preview affected units from explicitly supplied normalized workspace graphs.
+    WorkspacePlan(workspace_plan::PlanArgs),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
@@ -520,6 +523,7 @@ fn main() -> ExitCode {
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
+        Command::WorkspacePlan(args) => workspace_plan::run(args),
     }
 }
 
