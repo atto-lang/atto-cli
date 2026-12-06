@@ -1,0 +1,34 @@
+name: Theater workspace preview verification
+on:
+  pull_request:
+    paths:
+      - 'crates/oreslang-cli/src/workspace_plan/**'
+      - 'crates/oreslang-cli/src/workspace_plan.rs'
+      - 'crates/oreslang-cli/src/main.rs'
+      - 'models/theater-two-graph-plan-v1.mjs'
+      - '.github/workflows/theater-workspace-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact source and host test execution
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git rev-parse HEAD^{tree}
+          test "$(git hash-object crates/oreslang-cli/src/workspace_plan/planner.rs)" = 'd942f3a312128d390e44bf4c2ff4be069833bab1'
+          rustc --version
+          cargo --version
+          node --version
+          cargo test --locked -p oreslang-cli --bin atto workspace_plan:: -- --test-threads=1
+          node models/theater-two-graph-plan-v1.mjs
