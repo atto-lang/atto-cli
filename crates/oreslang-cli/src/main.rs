@@ -1,4 +1,5 @@
 mod borrow_check;
+mod coverage_build;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_compiler_client::{CompilerClient, CompilerCommand};
@@ -27,6 +28,8 @@ enum Command {
     BorrowCheck(borrow_check::BorrowCheckArgs),
     /// Execute an AttoLang program with explicit host-I/O permissions.
     Run(RunArgs),
+    /// Compile the supported function-coverage Wasm profile (experimental).
+    Build(coverage_build::BuildArgs),
     /// Execute native AttoLang test suites with race or fuzz orchestration.
     Test(TestArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
@@ -508,6 +511,7 @@ fn main() -> ExitCode {
         Command::Check(args) => check(args),
         Command::BorrowCheck(args) => borrow_check::run(args),
         Command::Run(args) => run(args),
+        Command::Build(args) => coverage_build::run(args),
         Command::Test(args) => test(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
