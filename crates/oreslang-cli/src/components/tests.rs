@@ -34,8 +34,12 @@ fn zed_metadata(archive: &[u8], version: &str) -> Vec<u8> {
 }
 
 fn fixture_archive(executable: &[u8]) -> Vec<u8> {
+    return archive_for(Component::Index, executable);
+}
+
+fn archive_for(component: Component, executable: &[u8]) -> Vec<u8> {
     let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let path = format!("bin/{}", Component::Index.binary());
+    let path = format!("bin/{}", component.binary());
     archive
         .start_file(
             format!("pkg/{path}"),
@@ -52,9 +56,9 @@ fn fixture_archive(executable: &[u8]) -> Vec<u8> {
         &mut archive,
         &json!({
             "schema": "zpkg.binary-artifact/v1",
-            "package": { "org": "atto-lang", "name": "atto-index", "version": "1.2.7" },
+            "package": { "org": "atto-lang", "name": component.executable_name(), "version": "1.2.7" },
             "platform": { "target": TARGET },
-            "entrypoints": { "atto-index": path },
+            "entrypoints": { (component.executable_name()): path },
             "files": [{
                 "path": path, "executable": true,
                 "sha256": bytes_digest(executable), "size": executable.len()
@@ -86,6 +90,97 @@ fn manifest(archive: &[u8]) -> Value {
 
 fn catalog(manifest: &Value) -> io::Result<Catalog> {
     return Catalog::parse(&serde_json::to_vec(manifest).unwrap());
+}
+
+#[test]
+fn every_managed_command_installs_only_its_own_artifacts() {
+    use clap::ValueEnum;
+    use std::cell::RefCell;
+    use std::collections::BTreeSet;
+
+    let mut archives = BTreeMap::new();
+    let mut packages = Vec::new();
+    for &component in Component::value_variants() {
+        let archive = archive_for(component, component.name().as_bytes());
+        let url = zed_url(&archive);
+        let compiler = match component {
+            Component::Build => Some(Component::WasmCompiler),
+            Component::Run => Some(Component::Runtime),
+            Component::Index => Some(Component::Compiler),
+            _ => None,
+        };
+        packages.push(Package {
+            component,
+            version: "1.2.7".into(),
+            archive: Fingerprint::read(archive.as_slice()).unwrap(),
+            executable: Fingerprint::read(component.name().as_bytes()).unwrap(),
+            zed_package: None,
+            urls: vec![url.clone()],
+            compiler,
+        });
+        archives.insert(url, archive);
+    }
+    let draft = Catalog {
+        schema: SCHEMA.into(),
+        launcher_version: env!("CARGO_PKG_VERSION").into(),
+        target: TARGET.into(),
+        components: packages,
+    };
+    let catalog = Catalog::parse(&serde_json::to_vec(&draft).unwrap()).unwrap();
+    for package in catalog
+        .components
+        .iter()
+        .filter(|package| !package.component.is_backend())
+    {
+        let cache = tempfile::tempdir().unwrap();
+        let commands = RefCell::new(Vec::new());
+        let compiler = package
+            .compiler
+            .filter(|_| package.component != Component::Index);
+        assert!(catalog
+            .resolve_package(package, compiler.is_some(), cache.path(), true, |_| {
+                panic!("offline miss must avoid the registry")
+            })
+            .is_err());
+        let resolved = catalog
+            .resolve_package(package, compiler.is_some(), cache.path(), false, |url| {
+                commands.borrow_mut().push(url.to_owned());
+                return Ok(Box::new(Cursor::new(archives[url].clone())));
+            })
+            .unwrap();
+
+        let mut expected_urls = package.urls.clone();
+        let mut expected_directories = BTreeSet::from([package.component.name().into()]);
+        if let Some(dependency) = compiler {
+            let backend = catalog.get(dependency).unwrap();
+            expected_urls.extend(backend.urls.clone());
+            expected_directories.insert(dependency.name().into());
+            assert_eq!(
+                fs::read(resolved.compiler.as_ref().unwrap()).unwrap(),
+                dependency.name().as_bytes()
+            );
+        } else {
+            assert!(resolved.compiler.is_none());
+        }
+        assert_eq!(commands.into_inner(), expected_urls);
+        let directories = fs::read_dir(cache.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(directories, expected_directories);
+        assert_eq!(
+            fs::read(&resolved.executable).unwrap(),
+            package.component.name().as_bytes()
+        );
+
+        let warm = catalog
+            .resolve_package(package, compiler.is_some(), cache.path(), true, |_| {
+                panic!("warm cache must avoid the registry")
+            })
+            .unwrap();
+        assert_eq!(warm.executable, resolved.executable);
+        assert_eq!(warm.compiler, resolved.compiler);
+    }
 }
 
 #[test]

@@ -15,6 +15,44 @@ through the approved Atto release process.
 | `atto debugger` | `atto-debugger` | Supplied by the debugger tool as needed |
 | `atto test` | `atto-test` | Uses the same launcher when the harness invokes `atto` |
 
+## Command inventory
+
+The table above lists every command with an independent package in the
+component catalog. Install one by its command name, for example
+`atto toolchain install coverage`. `build` and `run` also provision their
+pinned backend. A read-only `index` invocation can start with the index
+package alone.
+
+| Launcher command | Packaging status |
+| --- | --- |
+| `check` | Built into `atto`. A standalone package would need to reuse the diagnostic protocol and compiler selection. |
+| `borrow-check` | Built into `atto`. It calls the separate `atto-loan-cfg-export` and `atto-cfg-ssa-check` tools. |
+| `lsp` | Built into `atto`. Independent packaging would need to preserve stdio and the editor command line. |
+| `doctor`, `help`, `version` | Provided by the launcher and usable on an empty component cache. |
+| `toolchain list`, `toolchain install`, `toolchain import` | Provided by the launcher to inspect and provision the cache. |
+
+`atto debug` is a separate draft integration for `atto-debug`.
+`atto debugger` is the existing capture-analysis command. `atto env` has a
+standalone `atto-env` implementation and a draft launcher integration.
+`workspace-plan` is a draft preview. The deployment project currently
+provides a reference library. An `atto deploy` install will need an
+executable from its owning project and a dry-run contract.
+[Debug](https://github.com/atto-lang/atto-cli/pull/42),
+[environment](https://github.com/atto-lang/atto-cli/pull/48),
+[workspace preview](https://github.com/atto-lang/atto-cli/pull/51),
+[deployment](https://github.com/atto-co/atto-deploy.rs).
+
+The catalog currently admits releases owned by `atto-lang`. A deployment
+component from `atto-co` needs an explicit owner binding in the catalog and
+validation against that package's approved release.
+
+For each release target, qualify every listed package in a fresh cache.
+Verify that first use or explicit installation adds just that command and
+its declared dependencies. Repeat offline, exercise an actual operation,
+and check that corrupt archives and incompatible pins fail before launch.
+Run the same matrix against the published Zed coordinate before promoting
+the catalog.
+
 Explicit extension overrides such as `ATTO_INDEX_CLI` still take precedence.
 An official component in the catalog takes precedence over sibling binaries and
 `PATH`. An unmanaged extension retains its existing local lookup. Source

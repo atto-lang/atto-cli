@@ -286,7 +286,20 @@ impl Catalog {
         };
         let root = cache_root()?;
         let offline = std::env::var_os("ATTO_COMPONENTS_OFFLINE").as_deref() == Some("1".as_ref());
-        let executable = install(package, &root, offline, download)?;
+        return self
+            .resolve_package(package, needs_compiler, &root, offline, download)
+            .map(Some);
+    }
+
+    fn resolve_package(
+        &self,
+        package: &Package,
+        needs_compiler: bool,
+        root: &Path,
+        offline: bool,
+        fetch: impl Fn(&str) -> io::Result<Box<dyn Read>>,
+    ) -> io::Result<Resolved> {
+        let executable = install(package, root, offline, &fetch)?;
         let compiler = if needs_compiler {
             let backend = package.compiler.ok_or_else(|| {
                 invalid(
@@ -294,14 +307,14 @@ impl Catalog {
                 )
             })?;
             let package = self.get(backend).expect("validated compiler dependency");
-            Some(install(package, &root, offline, download)?)
+            Some(install(package, root, offline, fetch)?)
         } else {
             None
         };
-        return Ok(Some(Resolved {
+        return Ok(Resolved {
             executable,
             compiler,
-        }));
+        });
     }
 }
 
