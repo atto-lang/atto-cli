@@ -15,6 +15,10 @@ path = "src/main.rs"
 name = "atto"
 path = "src/main.rs"
 
+[[bin]]
+name = "attoc"
+path = "src/bin/attoc.rs"
+
 [dependencies]
 clap.workspace = true
 oreslang-compiler-client = { path = "../oreslang-compiler-client" }

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Atto compiler untrusted preview registry v1",
+  "description": "Hypothetical claims only. No execution authorization, trusted receipt, or backend qualification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "candidates"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "backend",
+          "target",
+          "arch",
+          "abi",
+          "emit",
+          "digest",
+          "rank",
+          "installed_claim",
+          "evidence_claim",
+          "release",
+          "guest_aot",
+          "host_aot",
+          "guest_zero_gc",
+          "host_zero_gc",
+          "hard_rt"
+        ],
+        "properties": {
+          "backend": {
+            "enum": [
+              "java",
+              "llvm",
+              "forge",
+              "rust",
+              "cranelift",
+              "js",
+              "wasm",
+              "net",
+              "hdl",
+              "realtime",
+              "atto"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "arch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "abi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "emit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "digest": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "installed_claim": {
+            "type": "boolean"
+          },
+          "evidence_claim": {
+            "type": "boolean"
+          },
+          "release": {
+            "type": "boolean"
+          },
+          "guest_aot": {
+            "type": "boolean"
+          },
+          "host_aot": {
+            "type": "boolean"
+          },
+          "guest_zero_gc": {
+            "type": "boolean"
+          },
+          "host_zero_gc": {
+            "type": "boolean"
+          },
+          "hard_rt": {
+            "type": "boolean"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "host_aot": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "guest_aot": {
+                  "const": true
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "host_zero_gc": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "guest_zero_gc": {
+                  "const": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
