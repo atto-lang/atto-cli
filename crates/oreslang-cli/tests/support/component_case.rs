@@ -20,6 +20,8 @@ pub fn isolated_command(launcher: &Path, workspace: &Path, cache: &Path, offline
         "ATTO_COVERAGE_DISPATCH_ACTIVE",
         "ATTO_DEBUGGER_CLI",
         "ATTO_DEBUGGER_DISPATCH_ACTIVE",
+        "ATTO_GEN_CLI",
+        "ATTO_GEN_DISPATCH_ACTIVE",
         "ATTO_INDEX_CLI",
         "ATTO_INDEX_DISPATCH_ACTIVE",
         "ATTO_MANAGED_COMPILER",

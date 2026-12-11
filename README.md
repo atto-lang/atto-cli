@@ -70,6 +70,22 @@ Official components can be installed on first use by a launcher built with a
 [release component catalog](docs/COMPONENT_RELEASES.md). Local source builds
 continue to support explicit overrides and existing sibling or PATH lookup.
 
+### Scaffold source with `atto gen`
+
+```sh
+atto gen module billing --dir src
+atto gen actor Counter --dir src
+atto gen actor SerialCounter --dir src --serial
+```
+
+Each command creates a single `.atto` file, using the supplied name for the
+file and capitalizing the first letter in its declaration. The default
+directory is the current directory. Existing files cause an error.
+
+Install the generator ahead of time with `atto toolchain install gen` from a
+release catalog that includes it. For a source checkout, build the launcher
+and its sibling generator with `cargo build --locked --bin atto --bin atto-gen`.
+
 ### Coverage, index and debugger extensions
 
 The public command is `atto coverage`. The Rust CLI launches the separately

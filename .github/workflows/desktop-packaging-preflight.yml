@@ -11,6 +11,7 @@ on:
       - "crates/oreslang-cli/build.rs"
       - "crates/oreslang-cli/src/**"
       - "crates/oreslang-cli/tests/brand_alias.rs"
+      - "crates/oreslang-cli/tests/gen.rs"
       - "crates/oreslang-cli/tests/managed_toolchain.rs"
       - "crates/oreslang-cli/tests/release_toolchain.rs"
       - "crates/oreslang-cli/tests/fixtures/managed_toolchain_backend.rs"

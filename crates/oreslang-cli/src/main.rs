@@ -37,12 +37,14 @@ enum Command {
     Build(coverage_build::BuildArgs),
     /// Execute native AttoLang test suites with race or fuzz orchestration.
     Test(TestArgs),
+    /// Scaffold AttoLang source files.
+    Gen(ExtensionArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
-    Coverage(CoverageArgs),
+    Coverage(ExtensionArgs),
     /// Query compiler-native static and runtime semantic indexes.
-    Index(CoverageArgs),
+    Index(ExtensionArgs),
     /// Inspect offline diagnostic captures using the separately installed debugger.
-    Debugger(CoverageArgs),
+    Debugger(ExtensionArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -112,10 +114,9 @@ struct TestArgs {
     args: Vec<OsString>,
 }
 
-/// The coverage extension owns its parser. Forward native OS arguments verbatim,
-/// including an empty argument list for the canonical project workflow.
+/// Each extension owns its parser and receives native OS arguments verbatim.
 #[derive(Debug, Args)]
-struct CoverageArgs {
+struct ExtensionArgs {
     #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true)]
     args: Vec<OsString>,
 }
@@ -168,13 +169,20 @@ fn parse_cli() -> Cli {
 }
 
 fn main() -> ExitCode {
-    // The debugger owns its options, including --help, --version and literal --.
-    // Bypass clap only for this exact subcommand in the first argument position.
+    // Forward help and version to extensions that own their command trees.
     let mut raw = std::env::args_os().skip(1);
-    if raw.next().as_deref() == Some(OsStr::new("debugger")) {
-        return debugger(CoverageArgs {
-            args: raw.collect(),
-        });
+    match raw.next().as_deref().and_then(OsStr::to_str) {
+        Some("debugger") => {
+            return debugger(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("gen") => {
+            return gen(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        _ => {}
     }
 
     return match parse_cli().command {
@@ -192,6 +200,7 @@ fn main() -> ExitCode {
             })
         }
         Command::Test(args) => test(args),
+        Command::Gen(args) => gen(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
             args,
@@ -379,7 +388,16 @@ fn set_test_runner(child: &mut std::process::Command) {
     }
 }
 
-fn debugger(args: CoverageArgs) -> ExitCode {
+fn gen(args: ExtensionArgs) -> ExitCode {
+    extension(
+        args,
+        Component::Gen,
+        "ATTO_GEN_CLI",
+        "ATTO_GEN_DISPATCH_ACTIVE",
+    )
+}
+
+fn debugger(args: ExtensionArgs) -> ExitCode {
     extension(
         args,
         Component::Debugger,
@@ -388,7 +406,7 @@ fn debugger(args: CoverageArgs) -> ExitCode {
     )
 }
 
-fn coverage(args: CoverageArgs) -> ExitCode {
+fn coverage(args: ExtensionArgs) -> ExitCode {
     extension(
         args,
         Component::Coverage,
@@ -398,7 +416,7 @@ fn coverage(args: CoverageArgs) -> ExitCode {
 }
 
 fn extension(
-    args: CoverageArgs,
+    args: ExtensionArgs,
     component: Component,
     override_env: &str,
     active_env: &str,

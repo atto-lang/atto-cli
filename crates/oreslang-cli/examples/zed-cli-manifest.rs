@@ -126,6 +126,7 @@ mod tests {
                 "atto-build",
             ),
             ("packaging/components/atto-run/.atto.cli.toml", "atto-run"),
+            ("packaging/components/atto-gen/.atto.cli.toml", "atto-gen"),
         ] {
             let zed = zed_manifest(&root.join(source)).unwrap();
             let zed: toml::Value = toml::from_str(&zed).unwrap();

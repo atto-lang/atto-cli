@@ -177,6 +177,28 @@ fn qualify_build(root: &Path, package: &ReleasePackage, archives: Option<&Path>)
     println!("build produced identical function-coverage Wasm offline on {TARGET}");
 }
 
+fn qualify_gen(root: &Path, archives: Option<&Path>) {
+    let case = CleanCase::new(root, "gen-source");
+    if let Some(archives) = archives {
+        case.import(archives, Component::Gen);
+    }
+    let generate = |offline, dir| {
+        assert_ok(
+            case.atto(offline)
+                .args(["gen", "module", "billing", "--dir", dir])
+                .output()
+                .unwrap(),
+        );
+        case.assert_cache(&[Component::Gen]);
+        let source = fs::read_to_string(case.workspace.join(dir).join("billing.atto")).unwrap();
+        assert!(source.starts_with("define module Billing as\n"));
+        return source;
+    };
+    let first = generate(archives.is_some(), "first");
+    assert_eq!(generate(true, "offline"), first);
+    println!("gen produced identical source offline on {TARGET}");
+}
+
 #[test]
 #[ignore = "requires a built-in release catalog and published artifacts or approved local ZIPs"]
 fn qualify_release_toolchain() {
@@ -213,6 +235,7 @@ fn qualify_release_toolchain() {
         match package.component {
             Component::Index => qualify_index(root.path(), archives.as_deref()),
             Component::Build => qualify_build(root.path(), package, archives.as_deref()),
+            Component::Gen => qualify_gen(root.path(), archives.as_deref()),
             _ => {}
         }
     }

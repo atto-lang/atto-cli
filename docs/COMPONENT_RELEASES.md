@@ -11,6 +11,7 @@ through the approved Atto release process.
 | `atto build` | `atto-build` | A pinned compiler implementing the current function-coverage Wasm profile |
 | `atto run` | `atto-run` | A pinned compiler or runtime supporting the chosen profile and permissions |
 | `atto index` | `atto-index` | A pinned facts producer for source operations, when supplied |
+| `atto gen` | `atto-gen` | None |
 | `atto coverage` | `atto-coverage` | Supplied by the coverage tool as needed |
 | `atto debugger` | `atto-debugger` | Supplied by the debugger tool as needed |
 | `atto test` | `atto-test` | Uses the same launcher when the harness invokes `atto` |
@@ -59,10 +60,11 @@ The installer suite builds the ordinary launcher with an embedded fixture
 catalog. It imports Zed-format ZIPs in isolated caches, uses the real build and
 run wrappers, and exercises a native fixture process for index, compiler, and
 runtime behavior. It checks the cold offline error, simultaneous imports,
-cache reuse without the source ZIP, MCP stdout, pinned backends, exit status,
-and failure on modified archives or cached executables. It runs in Linux and
-desktop CI. The public release gate still needs first-use HTTPS installation
-from the real registry on each published target and a real backend run.
+cache reuse without the source ZIP, source generation, MCP stdout, pinned
+backends, exit status, and failure on modified archives or cached executables.
+It runs in Linux and desktop CI. The public release gate still needs
+first-use HTTPS installation from the real registry on each published target
+and a real backend run.
 
 ```sh
 cargo test --locked -p oreslang-cli --test managed_toolchain -- --ignored
@@ -76,7 +78,8 @@ installed components, and repeats installation offline. When advertised,
 offline with only its pinned compiler. The suite also starts a fresh MCP
 session through `atto index` and repeats initialization offline. Read-only
 indexing must install only index, even when source updates have a pinned
-compiler.
+compiler. `atto gen` generates the same source on first use and offline with
+only its own package installed.
 
 ```sh
 ATTO_COMPONENT_CATALOG="$PWD/catalog.json" cargo test --release --locked \
@@ -148,9 +151,9 @@ affected cache entry can be removed before retrying.
 ## Stage a release
 
 1. Build and qualify each approved binary for the selected target. Build the
-   wrappers from this repository with
-   `cargo build --release --locked --bin atto-build --bin atto-run --target <target>`.
-   Each wrapper is a standalone executable. Put each binary in its own
+   standalone commands from this repository with
+   `cargo build --release --locked --bin atto-build --bin atto-run --bin atto-gen --target <target>`.
+   Put each binary in its own
    staging directory under `bin/`. Author its identity in `.atto.cli.toml`
    and generate the Zed projection on the target platform.
 

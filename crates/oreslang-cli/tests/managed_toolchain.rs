@@ -17,7 +17,7 @@ use zip::write::SimpleFileOptions;
 
 const TARGET: &str = env!("ATTO_COMPONENT_TARGET");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PACKAGES: [(Component, &str, Option<Component>); 5] = [
+const PACKAGES: [(Component, &str, Option<Component>); 6] = [
     (
         Component::Index,
         "atto-index",
@@ -29,6 +29,7 @@ const PACKAGES: [(Component, &str, Option<Component>); 5] = [
         Some(Component::WasmCompiler),
     ),
     (Component::Run, "atto-run", Some(Component::Runtime)),
+    (Component::Gen, "atto-gen", None),
     (Component::WasmCompiler, "fixture-compiler", None),
     (Component::Runtime, "fixture-runtime", None),
 ];
@@ -63,6 +64,7 @@ impl ReleaseFixture {
             let inputs = match component {
                 Component::Build => Path::new(env!("CARGO_BIN_EXE_atto-build")),
                 Component::Run => Path::new(env!("CARGO_BIN_EXE_atto-run")),
+                Component::Gen => Path::new(env!("CARGO_BIN_EXE_atto-gen")),
                 _ => &helper,
             };
             let archive = archive_path(root.path(), component);
@@ -345,10 +347,36 @@ fn build_and_run_select_their_pinned_backends(release: &ReleaseFixture) {
     assert_components(&release.cache("run"), &["run", "runtime"]);
 }
 
+fn gen_scaffolds_with_only_its_package_offline(release: &ReleaseFixture) {
+    let case = "gen";
+    let output_dir = release.root.path().join("generated sources");
+    let gen = || {
+        release
+            .command(case)
+            .args(["gen", "module", "billing", "--dir"])
+            .arg(&output_dir)
+            .output()
+            .unwrap()
+    };
+    assert_refused(gen(), "missing from the offline cache");
+    assert!(!output_dir.exists());
+    release.install(case, Component::Gen);
+    fs::remove_file(archive_path(release.root.path(), Component::Gen)).unwrap();
+
+    assert_ok(gen());
+    let source = output_dir.join("billing.atto");
+    let initial_content = fs::read_to_string(&source).unwrap();
+    assert!(initial_content.contains("define module Billing as"));
+    assert_refused(gen(), "already exists");
+    assert_eq!(fs::read_to_string(source).unwrap(), initial_content);
+    assert_components(&release.cache(case), &["gen"]);
+}
+
 #[test]
 #[ignore = "builds an ordinary launcher with a fixture release catalog"]
 fn managed_toolchain_from_clean_cache() {
     let release = ReleaseFixture::prepare();
     index_keeps_mcp_clean_and_fails_closed(&release);
     build_and_run_select_their_pinned_backends(&release);
+    gen_scaffolds_with_only_its_package_offline(&release);
 }
