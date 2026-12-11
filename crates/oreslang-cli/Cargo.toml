@@ -22,3 +22,17 @@ oreslang-lsp = { path = "../oreslang-lsp" }
 oreslang-protocol = { path = "../oreslang-protocol" }
 serde.workspace = true
 serde_json.workspace = true
+fs2 = "=0.4.3"
+semver = "=1.0.27"
+sha2 = "=0.10.9"
+tempfile = "=3.12.0"
+ureq = { version = "=3.2.0", default-features = false, features = ["rustls"] }
+zip = { version = "=2.4.2", default-features = false, features = ["deflate"] }
+
+[[bin]]
+name = "atto-build"
+path = "src/bin/atto-build.rs"
+
+[[bin]]
+name = "atto-run"
+path = "src/bin/atto-run.rs"

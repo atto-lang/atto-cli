@@ -43,6 +43,8 @@ jobs:
         run: |
           cargo run --locked --bin oreslang -- version
           cargo run --locked --bin atto -- version
+          cargo run --locked --bin atto-build -- --version
+          cargo run --locked --bin atto-run -- --version
           cargo run --locked --bin oreslang -- doctor
           cargo run --locked --bin atto -- doctor
           for binary in atto oreslang; do

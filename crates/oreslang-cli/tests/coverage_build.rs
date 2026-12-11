@@ -86,5 +86,16 @@ fn build_publishes_exact_valid_fixture_and_never_executes_guest() {
         .unwrap();
     assert!(status.success());
     assert_eq!(fs::read(&output).unwrap(), bytes);
+    fs::remove_file(&output).unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_atto-build"))
+        .arg("--coverage=functions")
+        .arg("-o")
+        .arg(&output)
+        .arg(&source)
+        .env("ATTO_MANAGED_COMPILER", &compiler)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(fs::read(&output).unwrap(), bytes);
     fs::remove_dir_all(dir).unwrap();
 }

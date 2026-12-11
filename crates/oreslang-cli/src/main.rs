@@ -1,11 +1,16 @@
 mod borrow_check;
-mod coverage_build;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use oreslang_compiler_client::{CompilerClient, CompilerCommand};
+use oreslang_cli::backend::{
+    self, compiler_command, permissioned_compiler_command, profiled_permissioned_compiler_command,
+    BackendArgs, BuildProfileArgs, PermissionArgs, RunArgs,
+};
+use oreslang_cli::components::{self, Component};
+use oreslang_cli::coverage_build;
+use oreslang_compiler_client::CompilerClient;
 use oreslang_protocol::{CheckReport, Diagnostic, DiagnosticSeverity, DIAGNOSTIC_PROTOCOL_VERSION};
 use serde::Serialize;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -42,8 +47,27 @@ enum Command {
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
     Doctor(DoctorArgs),
+    /// Inspect or preinstall components from this release's toolchain.
+    Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
+}
+
+#[derive(Debug, Args)]
+struct ToolchainArgs {
+    #[command(subcommand)]
+    action: ToolchainAction,
+}
+
+#[derive(Debug, Subcommand)]
+enum ToolchainAction {
+    /// List the exact component versions in this release.
+    List,
+    /// Download and verify components and their pinned dependencies.
+    Install {
+        #[arg(required = true, num_args = 1.., value_enum)]
+        components: Vec<Component>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
@@ -51,351 +75,6 @@ enum OutputFormat {
     Human,
     Json,
     Jsonl,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
-enum PermissionCheck {
-    /// Compile/type-check normally and enforce external I/O permissions when an operation executes.
-    Runtime,
-    /// Reject statically identifiable external-I/O calls whose coarse permission is absent.
-    Compile,
-}
-
-impl PermissionCheck {
-    fn backend_value(self) -> &'static str {
-        match self {
-            Self::Runtime => "runtime",
-            Self::Compile => "compile",
-        }
-    }
-}
-
-/// Backend-neutral build-profile selectors.
-///
-/// These are first-class options so raw --compiler-arg cannot silently weaken
-/// AOT/realtime policy. Backends must fail closed when a requested profile is
-/// not yet provable.
-#[derive(Clone, Debug, Default, Args)]
-struct BuildProfileArgs {
-    /// Release build: semantic tree shaking plus runtime/metadata pruning.
-    #[arg(long, conflicts_with_all = ["strict_aot", "hard_rt"])]
-    release: bool,
-
-    /// Closed-world full AOT: release + no JIT, runtime reflection, or unresolved dynamic code.
-    #[arg(long, conflicts_with_all = ["release", "hard_rt"])]
-    strict_aot: bool,
-
-    /// Hard-real-time admission: strict AOT + no GC/unbounded allocation/waits and WCET evidence.
-    #[arg(long, conflicts_with_all = ["release", "strict_aot"])]
-    hard_rt: bool,
-
-    /// Forbid hosted stdlib roots and implicit OS/libc providers.
-    #[arg(long)]
-    freestanding: bool,
-}
-
-impl BuildProfileArgs {
-    fn backend_args(&self) -> Vec<OsString> {
-        let mut args = Vec::new();
-        if self.release {
-            args.push(OsString::from("--release"));
-        } else if self.strict_aot {
-            args.push(OsString::from("--strict-aot"));
-        } else if self.hard_rt {
-            args.push(OsString::from("--hard-rt"));
-        }
-        if self.freestanding {
-            args.push(OsString::from("--freestanding"));
-        }
-        args
-    }
-}
-
-/// Deno-style scoped permissions forwarded to the Oreslang compiler/runtime.
-///
-/// Scope-taking flags require '=' so a bare permission flag can mean "all"
-/// without consuming the following Oreslang source path.
-#[derive(Clone, Debug, Args)]
-struct PermissionArgs {
-    /// Choose runtime-only or compile-time-plus-runtime permission admission.
-    #[arg(
-        long,
-        value_enum,
-        default_value_t = PermissionCheck::Runtime
-    )]
-    permission_check: PermissionCheck,
-
-    /// Allow every Ores-owned privileged I/O category.
-    #[arg(long)]
-    allow_all: bool,
-
-    /// Allow filesystem reads; bare means all, =PATHS narrows to comma-separated roots.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    allow_read: Option<String>,
-
-    /// Deny filesystem reads; explicit denies override allows.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    deny_read: Option<String>,
-
-    /// Allow filesystem writes.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    allow_write: Option<String>,
-
-    /// Deny filesystem writes.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    deny_write: Option<String>,
-
-    /// Allow network endpoints; bare means all, =HOST[:PORT],... narrows the scope.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "HOSTS"
-    )]
-    allow_net: Option<String>,
-
-    /// Deny network endpoints.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "HOSTS"
-    )]
-    deny_net: Option<String>,
-
-    /// Allow environment-variable names.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "NAMES"
-    )]
-    allow_env: Option<String>,
-
-    /// Deny environment-variable names.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "NAMES"
-    )]
-    deny_env: Option<String>,
-
-    /// Allow child-process commands.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "COMMANDS"
-    )]
-    allow_run: Option<String>,
-
-    /// Deny child-process commands.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "COMMANDS"
-    )]
-    deny_run: Option<String>,
-
-    /// Allow system/process information keys.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "KEYS"
-    )]
-    allow_sys: Option<String>,
-
-    /// Deny system/process information keys.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "KEYS"
-    )]
-    deny_sys: Option<String>,
-
-    /// Allow native FFI library roots.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    allow_ffi: Option<String>,
-
-    /// Deny native FFI library roots.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    deny_ffi: Option<String>,
-
-    /// Allow runtime/hot-code import roots.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    allow_import: Option<String>,
-
-    /// Deny runtime/hot-code import roots.
-    #[arg(
-        long,
-        num_args = 0..=1,
-        default_missing_value = "*",
-        require_equals = true,
-        value_name = "PATHS"
-    )]
-    deny_import: Option<String>,
-
-    /// State explicitly that permission failures must never prompt.
-    #[arg(long)]
-    no_prompt: bool,
-}
-
-impl PermissionArgs {
-    fn backend_args(&self) -> Vec<OsString> {
-        let mut args = vec![OsString::from(format!(
-            "--permission-check={}",
-            self.permission_check.backend_value()
-        ))];
-
-        if self.allow_all {
-            args.push(OsString::from("--allow-all"));
-        }
-        push_scope(&mut args, "allow-read", self.allow_read.as_deref());
-        push_scope(&mut args, "deny-read", self.deny_read.as_deref());
-        push_scope(&mut args, "allow-write", self.allow_write.as_deref());
-        push_scope(&mut args, "deny-write", self.deny_write.as_deref());
-        push_scope(&mut args, "allow-net", self.allow_net.as_deref());
-        push_scope(&mut args, "deny-net", self.deny_net.as_deref());
-        push_scope(&mut args, "allow-env", self.allow_env.as_deref());
-        push_scope(&mut args, "deny-env", self.deny_env.as_deref());
-        push_scope(&mut args, "allow-run", self.allow_run.as_deref());
-        push_scope(&mut args, "deny-run", self.deny_run.as_deref());
-        push_scope(&mut args, "allow-sys", self.allow_sys.as_deref());
-        push_scope(&mut args, "deny-sys", self.deny_sys.as_deref());
-        push_scope(&mut args, "allow-ffi", self.allow_ffi.as_deref());
-        push_scope(&mut args, "deny-ffi", self.deny_ffi.as_deref());
-        push_scope(&mut args, "allow-import", self.allow_import.as_deref());
-        push_scope(&mut args, "deny-import", self.deny_import.as_deref());
-
-        if self.no_prompt {
-            args.push(OsString::from("--no-prompt"));
-        }
-        args
-    }
-}
-
-fn push_scope(args: &mut Vec<OsString>, flag: &str, value: Option<&str>) {
-    let Some(value) = value else { return };
-    if value == "*" {
-        args.push(OsString::from(format!("--{flag}")));
-    } else {
-        args.push(OsString::from(format!("--{flag}={value}")));
-    }
-}
-
-#[derive(Debug, Args)]
-struct BackendArgs {
-    /// Override the internal compiler backend executable.
-    #[arg(long, value_name = "PROGRAM")]
-    compiler: Option<OsString>,
-
-    /// Prefix argument passed to the internal compiler backend before --check.
-    #[arg(
-        long = "compiler-arg",
-        value_name = "ARG",
-        action = clap::ArgAction::Append,
-        value_parser = validate_compiler_arg
-    )]
-    compiler_args: Vec<OsString>,
-}
-
-/// Never let raw backend arguments become an alternate permission-grant
-/// channel. All host I/O authority must come from PermissionArgs. This is an
-/// argument provenance guard, not a sandbox for arbitrary backend executables.
-fn validate_compiler_arg(raw: &str) -> Result<OsString, String> {
-    let forbidden = raw == "--"
-        || raw.starts_with('@')
-        || raw == "--allow"
-        || raw.starts_with("--allow-")
-        || raw.starts_with("--allow=")
-        || raw == "--deny"
-        || raw.starts_with("--deny-")
-        || raw.starts_with("--deny=")
-        || raw == "--permission-check"
-        || raw.starts_with("--permission-check=")
-        || raw == "--no-prompt"
-        || raw.starts_with("--no-prompt=")
-        || raw == "--release"
-        || raw.starts_with("--release=")
-        || raw == "--strict-aot"
-        || raw.starts_with("--strict-aot=")
-        || raw == "--hard-rt"
-        || raw.starts_with("--hard-rt=")
-        || raw == "--freestanding"
-        || raw.starts_with("--freestanding=")
-        || raw.starts_with("--ores-");
-    if forbidden {
-        return Err("permission, isolate, and build-profile policy flags must use first-class CLI options, not --compiler-arg".into());
-    }
-    // Scheduler policy must not bypass typed admission via raw backend
-    // prefix arguments while the flags-2-env migration is pending.
-    let scheduler_policy = raw.starts_with("--scheduler-")
-        || raw == "--clock-mode"
-        || raw.starts_with("--clock-mode=")
-        || raw == "--time-scale"
-        || raw.starts_with("--time-scale=")
-        || raw == "--deadline-miss"
-        || raw.starts_with("--deadline-miss=");
-    if scheduler_policy {
-        return Err(
-            "scheduler policy flags must use first-class CLI options, not --compiler-arg".into(),
-        );
-    }
-    Ok(OsString::from(raw))
 }
 
 #[derive(Debug, Args)]
@@ -407,22 +86,6 @@ struct CheckArgs {
     /// Diagnostic output format.
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     format: OutputFormat,
-
-    #[command(flatten)]
-    permissions: PermissionArgs,
-
-    #[command(flatten)]
-    profile: BuildProfileArgs,
-
-    #[command(flatten)]
-    backend: BackendArgs,
-}
-
-#[derive(Debug, Args)]
-struct RunArgs {
-    /// AttoLang source file to execute (.atto canonical; .ores remains compatible).
-    #[arg(required = true, value_name = "FILE")]
-    file: PathBuf,
 
     #[command(flatten)]
     permissions: PermissionArgs,
@@ -480,12 +143,12 @@ struct JsonLineDiagnostic<'a> {
 // the compiler transport, permissions and diagnostic protocol are shared.
 fn parse_cli() -> Cli {
     use clap::{CommandFactory, FromArgMatches};
-    use std::ffi::OsStr;
 
-    let is_atto = std::env::args_os()
-        .next()
+    let argv = std::env::args_os().collect::<Vec<_>>();
+    let is_atto = argv
+        .first()
         .and_then(|name| {
-            std::path::Path::new(&name)
+            std::path::Path::new(name)
                 .file_stem()
                 .map(|stem| stem == OsStr::new("atto"))
         })
@@ -494,67 +157,127 @@ fn parse_cli() -> Cli {
     if is_atto {
         command = command.name("atto");
     }
-    let matches = command.get_matches();
-    Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
+    let matches = command.get_matches_from(argv);
+    return Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
 }
 
 fn main() -> ExitCode {
     // The debugger owns its options, including --help, --version and literal --.
     // Bypass clap only for this exact subcommand in the first argument position.
     let mut raw = std::env::args_os().skip(1);
-    if raw.next().as_deref() == Some(std::ffi::OsStr::new("debugger")) {
+    if raw.next().as_deref() == Some(OsStr::new("debugger")) {
         return debugger(CoverageArgs {
             args: raw.collect(),
         });
     }
-    match parse_cli().command {
+
+    return match parse_cli().command {
         Command::Check(args) => check(args),
         Command::BorrowCheck(args) => borrow_check::run(args),
-        Command::Run(args) => run(args),
-        Command::Build(args) => coverage_build::run(args),
+        Command::Run(args) => {
+            let needs_compiler = args.backend.compiler.is_none()
+                && std::env::var_os("ORESLANG_COMPILER").is_none()
+                && std::env::var_os("ORESLANG_COMPILER_JAR").is_none();
+            dispatch_build_or_run(Component::Run, needs_compiler, || backend::run(args, None))
+        }
+        Command::Build(args) => {
+            dispatch_build_or_run(Component::Build, args.needs_compiler(), || {
+                coverage_build::run(args, None)
+            })
+        }
         Command::Test(args) => test(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
             args,
-            "index",
+            Component::Index,
             "ATTO_INDEX_CLI",
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
         Command::Debugger(args) => debugger(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
+        Command::Toolchain(args) => toolchain(args),
         Command::Version => version(),
+    };
+}
+
+fn toolchain(args: ToolchainArgs) -> ExitCode {
+    let result = components::Catalog::embedded().and_then(|catalog| {
+        let catalog = catalog.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "this launcher was built without a managed component catalog",
+            )
+        })?;
+        match args.action {
+            ToolchainAction::List => {
+                for (component, version) in catalog.versions() {
+                    println!("{} {version}", component.name());
+                }
+                Ok(())
+            }
+            ToolchainAction::Install { components } => catalog.preinstall(&components),
+        }
+    });
+    if let Err(error) = result {
+        eprintln!("atto toolchain: {error}");
+        return ExitCode::from(2);
     }
+    return ExitCode::SUCCESS;
 }
 
-fn compiler_command(args: &BackendArgs) -> CompilerCommand {
-    let mut command = args
-        .compiler
-        .clone()
-        .map(CompilerCommand::from_program)
-        .unwrap_or_else(CompilerCommand::discover);
-
-    if !args.compiler_args.is_empty() {
-        command = command.with_prefix_args(args.compiler_args.clone());
+fn dispatch_build_or_run(
+    component: Component,
+    needs_compiler: bool,
+    built_in: impl FnOnce() -> ExitCode,
+) -> ExitCode {
+    let args = std::env::args_os().skip(2).collect::<Vec<_>>();
+    if let Some(status) = managed(component, &args, needs_compiler, |child| {
+        child.env_remove(components::COMPILER_ENV);
+    }) {
+        return status;
     }
-    command
+    return built_in();
 }
 
-fn permissioned_compiler_command(
-    backend: &BackendArgs,
-    permissions: &PermissionArgs,
-) -> CompilerCommand {
-    compiler_command(backend).with_prefix_args(permissions.backend_args())
-}
-
-fn profiled_permissioned_compiler_command(
-    backend: &BackendArgs,
-    permissions: &PermissionArgs,
-    profile: &BuildProfileArgs,
-) -> CompilerCommand {
-    compiler_command(backend)
-        .with_prefix_args(profile.backend_args())
-        .with_prefix_args(permissions.backend_args())
+fn managed(
+    component: Component,
+    args: &[OsString],
+    needs_compiler: bool,
+    prepare: impl FnOnce(&mut std::process::Command),
+) -> Option<ExitCode> {
+    let resolved = components::Catalog::embedded().and_then(|catalog| match catalog {
+        Some(catalog) => catalog.resolve(component, needs_compiler),
+        None => Ok(None),
+    });
+    let tool = component.name();
+    let resolved = match resolved {
+        Ok(Some(resolved)) => resolved,
+        Ok(None) => return None,
+        Err(error) => {
+            eprintln!("atto {tool}: cannot install component: {error}");
+            return Some(ExitCode::from(2));
+        }
+    };
+    let mut child = std::process::Command::new(resolved.executable);
+    child.args(args);
+    prepare(&mut child);
+    if let Some(compiler) = resolved.compiler {
+        let variable = if component == Component::Index {
+            "ATTOC"
+        } else {
+            components::COMPILER_ENV
+        };
+        child.env(variable, compiler);
+    }
+    return Some(match child.status() {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(status) => ExitCode::from(status.code().unwrap_or(2).clamp(1, u8::MAX as i32) as u8),
+        Err(error) => {
+            eprintln!("atto {tool}: cannot launch component: {error}");
+            ExitCode::from(2)
+        }
+    });
 }
 
 fn check(args: CheckArgs) -> ExitCode {
@@ -597,33 +320,17 @@ fn check(args: CheckArgs) -> ExitCode {
     }
 }
 
-fn run(args: RunArgs) -> ExitCode {
-    let command =
-        profiled_permissioned_compiler_command(&args.backend, &args.permissions, &args.profile);
-    let status = std::process::Command::new(&command.program)
-        .args(&command.prefix_args)
-        .arg(&args.file)
-        .status();
-
-    match status {
-        Ok(status) if status.success() => ExitCode::SUCCESS,
-        Ok(status) => ExitCode::from(status.code().unwrap_or(1).clamp(1, u8::MAX as i32) as u8),
-        Err(error) => {
-            eprintln!(
-                "oreslang run: failed to start compiler/runtime backend '{}': {error}",
-                command.display()
-            );
-            ExitCode::FAILURE
-        }
-    }
-}
-
 fn test(args: TestArgs) -> ExitCode {
     // One test engine, not a second CLI parser. Canonical override wins;
     // legacy override remains accepted. Never fall back from a broken explicit
     // path: doing so could silently execute a different test implementation.
     let configured =
         std::env::var_os("ATTO_TEST_CLI").or_else(|| std::env::var_os("ORESLANG_TEST_CLI"));
+    if configured.is_none() {
+        if let Some(status) = managed(Component::Test, &args.args, false, set_test_runner) {
+            return status;
+        }
+    }
     let executables = configured.clone().map_or_else(
         || vec![OsString::from("atto-test"), OsString::from("oreslang-test")],
         |path| vec![path],
@@ -631,11 +338,7 @@ fn test(args: TestArgs) -> ExitCode {
     for executable in executables {
         let mut command = std::process::Command::new(&executable);
         command.args(&args.args);
-        if std::env::var_os("ORESLANG_TEST_RUNNER").is_none() {
-            if let Ok(current) = std::env::current_exe() {
-                command.env("ORESLANG_TEST_RUNNER", current);
-            }
-        }
+        set_test_runner(&mut command);
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
@@ -661,10 +364,18 @@ fn test(args: TestArgs) -> ExitCode {
     ExitCode::from(2)
 }
 
+fn set_test_runner(child: &mut std::process::Command) {
+    if std::env::var_os("ORESLANG_TEST_RUNNER").is_none() {
+        if let Ok(current) = std::env::current_exe() {
+            child.env("ORESLANG_TEST_RUNNER", current);
+        }
+    }
+}
+
 fn debugger(args: CoverageArgs) -> ExitCode {
     extension(
         args,
-        "debugger",
+        Component::Debugger,
         "ATTO_DEBUGGER_CLI",
         "ATTO_DEBUGGER_DISPATCH_ACTIVE",
     )
@@ -673,20 +384,34 @@ fn debugger(args: CoverageArgs) -> ExitCode {
 fn coverage(args: CoverageArgs) -> ExitCode {
     extension(
         args,
-        "coverage",
+        Component::Coverage,
         "ATTO_COVERAGE_CLI",
         "ATTO_COVERAGE_DISPATCH_ACTIVE",
     )
 }
 
-fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &str) -> ExitCode {
+fn extension(
+    args: CoverageArgs,
+    component: Component,
+    override_env: &str,
+    active_env: &str,
+) -> ExitCode {
     // Separate executable, not a shell or sourced project script. Keep its
     // command parser authoritative and preserve stdio (including MCP).
+    let tool = component.name();
     if std::env::var_os(active_env).is_some() {
         eprintln!("atto {tool}: recursive extension dispatch refused");
         return ExitCode::from(2);
     }
     let configured = std::env::var_os(override_env);
+    if configured.is_none() {
+        let needs_compiler = component == Component::Index && index_needs_compiler(&args.args);
+        if let Some(status) = managed(component, &args.args, needs_compiler, |child| {
+            child.env(active_env, "1");
+        }) {
+            return status;
+        }
+    }
     let mut candidates = Vec::<OsString>::new();
     if let Some(path) = configured.as_ref() {
         if path.is_empty() {
@@ -695,7 +420,7 @@ fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &st
         }
         candidates.push(path.clone());
     } else {
-        let name = format!("atto-{tool}{}", std::env::consts::EXE_SUFFIX);
+        let name = component.binary();
         if let Ok(current) = std::env::current_exe() {
             if let Some(dir) = current.parent() {
                 candidates.push(dir.join(&name).into_os_string());
@@ -722,6 +447,15 @@ fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &st
     }
     eprintln!("atto {tool}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
+}
+
+fn index_needs_compiler(args: &[OsString]) -> bool {
+    let subcommand = args.first().and_then(|arg| arg.to_str());
+    let compile = matches!(subcommand, Some("update" | "pr"))
+        || (subcommand == Some("serve") && args.iter().any(|arg| arg == "--auto-refresh"));
+    return compile
+        && std::env::var_os("ATTOC").is_none()
+        && !args.iter().any(|arg| arg == "--attoc");
 }
 
 fn lsp(args: LspArgs) -> ExitCode {
@@ -815,6 +549,7 @@ fn emit(diagnostics: &[Diagnostic], format: OutputFormat) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oreslang_cli::backend::validate_compiler_arg;
 
     #[test]
     fn permission_flags_never_take_grants_from_ambient_environment() {
