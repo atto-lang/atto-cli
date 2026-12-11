@@ -68,6 +68,27 @@ from the real registry on each published target and a real backend run.
 cargo test --locked -p oreslang-cli --test managed_toolchain -- --ignored
 ```
 
+The release workflow runs a separate suite against the catalog embedded in
+the binary it will package. It installs every advertised component from the
+approved HTTPS sources into a separate empty cache, checks the exact set of
+installed components, and repeats installation offline. When advertised,
+`atto build` must produce identical instrumented Wasm on first use and
+offline with only its pinned compiler. The suite also starts a fresh MCP
+session through `atto index` and repeats initialization offline. Read-only
+indexing must install only index, even when source updates have a pinned
+compiler.
+
+```sh
+ATTO_COMPONENT_CATALOG="$PWD/catalog.json" cargo test --release --locked \
+  -p oreslang-cli --test release_toolchain -- --ignored --nocapture
+```
+
+For an offline rehearsal, set `ATTO_QUALIFICATION_ARCHIVES` to a directory
+with the approved Zed ZIPs named by component ID, such as `index.zip`,
+`build.zip`, and `wasm-compiler.zip`. The suite imports those archives and
+reuses the cache offline. This rehearsal covers archive admission and cache
+reuse. Use the HTTPS run to qualify distribution.
+
 ## Verification and semantic tooling roadmap
 
 The Vow and Vera survey led to twelve proposed CLI operations in the

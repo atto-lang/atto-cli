@@ -1,13 +1,18 @@
+#[path = "support/component_case.rs"]
+mod component_case;
 #[path = "support/function_coverage.rs"]
 mod function_coverage;
 
+use component_case::{
+    assert_components, assert_ok, assert_refused, component_cache, isolated_command,
+};
 use oreslang_cli::components::{assemble_catalog, Component};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 use zip::write::SimpleFileOptions;
 
 const TARGET: &str = env!("ATTO_COMPONENT_TARGET");
@@ -105,24 +110,12 @@ impl ReleaseFixture {
     }
 
     fn command(&self, case: &str) -> Command {
-        let cache = self.root.path().join(case);
-        let mut command = Command::new(&self.launcher);
-        command
-            .current_dir(self.root.path())
-            .env("XDG_CACHE_HOME", &cache)
-            .env("LOCALAPPDATA", &cache)
-            .env("ATTO_COMPONENTS_OFFLINE", "1");
-        for name in [
-            "ATTOC",
-            "ATTO_INDEX_CLI",
-            "ATTO_INDEX_DISPATCH_ACTIVE",
-            "ATTO_MANAGED_COMPILER",
-            "ORESLANG_COMPILER",
-            "ORESLANG_COMPILER_JAR",
-        ] {
-            command.env_remove(name);
-        }
-        return command;
+        return isolated_command(
+            &self.launcher,
+            self.root.path(),
+            &self.root.path().join(case),
+            true,
+        );
     }
 
     fn import(&self, case: &str, component: Component, archive: &Path) -> Command {
@@ -139,13 +132,7 @@ impl ReleaseFixture {
     }
 
     fn cache(&self, case: &str) -> PathBuf {
-        return self
-            .root
-            .path()
-            .join(case)
-            .join("atto")
-            .join("components-v1")
-            .join(TARGET);
+        return component_cache(&self.root.path().join(case));
     }
 }
 
@@ -212,29 +199,6 @@ url = "{repository}"
     .unwrap();
     zip.write_all(executable).unwrap();
     zip.finish().unwrap();
-}
-
-fn assert_ok(output: Output) -> Output {
-    assert!(output.status.success(), "{output:?}");
-    return output;
-}
-
-fn assert_refused(output: Output, reason: &str) {
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains(reason),
-        "{output:?}"
-    );
-}
-
-fn assert_components(cache: &Path, expected: &[&str]) {
-    let mut actual: Vec<_> = fs::read_dir(cache)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    actual.sort();
-    assert_eq!(actual, expected);
 }
 
 fn index_keeps_mcp_clean_and_fails_closed(release: &ReleaseFixture) {

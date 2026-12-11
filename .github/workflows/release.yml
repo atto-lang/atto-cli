@@ -61,6 +61,10 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --bins --target ${{ matrix.target }}
 
+      - name: Qualify published components with the release launcher
+        if: env.ATTO_COMPONENT_CATALOG != ''
+        run: cargo test --release --locked -p oreslang-cli --target ${{ matrix.target }} --test release_toolchain -- --ignored --nocapture
+
       - name: Package Unix binary
         if: runner.os != 'Windows'
         shell: bash

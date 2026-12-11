@@ -12,7 +12,9 @@ on:
       - "crates/oreslang-cli/src/**"
       - "crates/oreslang-cli/tests/brand_alias.rs"
       - "crates/oreslang-cli/tests/managed_toolchain.rs"
+      - "crates/oreslang-cli/tests/release_toolchain.rs"
       - "crates/oreslang-cli/tests/fixtures/managed_toolchain_backend.rs"
+      - "crates/oreslang-cli/tests/support/component_case.rs"
       - "crates/oreslang-cli/tests/support/function_coverage.rs"
       - "Cargo.lock"
   workflow_dispatch:
