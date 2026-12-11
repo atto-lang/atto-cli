@@ -53,6 +53,45 @@ and check that corrupt archives and incompatible pins fail before launch.
 Run the same matrix against the published Zed coordinate before promoting
 the catalog.
 
+## Clean-machine tests
+
+The installer suite builds the ordinary launcher with an embedded fixture
+catalog. It imports Zed-format ZIPs in isolated caches, uses the real build and
+run wrappers, and exercises a native fixture process for index, compiler, and
+runtime behavior. It checks the cold offline error, simultaneous imports,
+cache reuse without the source ZIP, MCP stdout, pinned backends, exit status,
+and failure on modified archives or cached executables. It runs in Linux and
+desktop CI. The public release gate still needs first-use HTTPS installation
+from the real registry on each published target and a real backend run.
+
+```sh
+cargo test --locked -p oreslang-cli --test managed_toolchain -- --ignored
+```
+
+## Verification and semantic tooling roadmap
+
+The Vow and Vera survey led to twelve proposed CLI operations in the
+correct-by-construction program. Plan package admission and CLI/MCP equivalence
+with the owning tooling projects. Each release case below needs an executable
+provider for the operation, the same frozen input on both entry points, and
+assertions on the result and any workspace changes.
+[Engineering ledger](https://github.com/atto-lang/atto-tooling-conformance/issues/20).
+
+| Planned command | End-to-end acceptance case |
+| --- | --- |
+| `atto inspect` | Query a typed symbol and its dependencies. Reject an ambiguous selector with a structured diagnostic. |
+| `atto prove` | Prove checked subtraction for a satisfiable contract. Reject a defective implementation and report solver unknown separately. |
+| `atto synthesize` | Independently verify the generated candidate against the original spec. Produce an explicit failure for an unrealizable spec. |
+| `atto counterexample` | Produce a typed witness for the defective implementation and replay it against the actual backend. |
+| `atto verify --incremental` | Edit a dependency that affects a proof. Confirm that required proofs are invalidated and clean and incremental verdicts agree. |
+| `atto contract audit` | Accept a satisfiable contract and reject an impossible precondition that makes a proof vacuous. |
+| `atto edit --semantic` | Apply a valid typed edit and reverify its affected obligations. Reject a stale revision without changing the workspace. |
+| `atto proof diff` | Distinguish an equivalent rewrite from a change that weakens a postcondition. |
+| `atto merge --semantic` | Reject a contract conflict across otherwise nonoverlapping edits and preserve the original tree. |
+| `atto parity --verify` | Execute the same guest fixture on qualified backends, compare outcomes, and report unsupported backends explicitly. |
+| `atto explain --json` | Emit the versioned diagnostic with a stable identifier and structured cause on stdout. |
+| `atto spec validate` | Accept a consistent spec and reject contradictory obligations without producing a verified artifact. |
+
 Explicit extension overrides such as `ATTO_INDEX_CLI` still take precedence.
 An official component in the catalog takes precedence over sibling binaries and
 `PATH`. An unmanaged extension retains its existing local lookup. Source

@@ -1,4 +1,7 @@
 #![cfg(unix)]
+#[path = "support/function_coverage.rs"]
+mod function_coverage;
+
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 fn executable(path: &Path, body: &str) {
@@ -52,25 +55,7 @@ fn build_publishes_exact_valid_fixture_and_never_executes_guest() {
     let compiler = dir.join("compiler");
     let output = dir.join("artifact.wasm");
     let fixture = dir.join("source.atto.wasm");
-    // Valid Wasm with a trapping main and a zero-returning getter. A compile
-    // command must publish it without running main. Not a compiler-generated guest.
-    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
-    bytes.extend([1, 5, 1, 0x60, 0, 1, 0x7f, 3, 3, 2, 0, 0]);
-    let mut exports = vec![2, 4];
-    exports.extend(b"main");
-    exports.extend([0, 0, 15]);
-    exports.extend(b"__atto_cov_fn_0");
-    exports.extend([0, 1]);
-    bytes.extend([7, exports.len() as u8]);
-    bytes.extend(exports);
-    bytes.extend([10, 10, 2, 3, 0, 0, 0x0b, 4, 0, 0x41, 0, 0x0b]);
-    let key = b"atto.coverage.functions.v1";
-    let mut metadata = vec![key.len() as u8];
-    metadata.extend(key);
-    metadata.extend([1, 4]);
-    metadata.extend(b"main");
-    bytes.extend([0, metadata.len() as u8]);
-    bytes.extend(metadata);
+    let bytes = function_coverage::function_coverage_wasm();
     fs::write(&fixture, &bytes).unwrap();
     executable(
         &compiler,

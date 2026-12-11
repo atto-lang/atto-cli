@@ -8,7 +8,13 @@ on:
       - "crates/oreslang-compiler-client/src/supervisor.rs"
       - "crates/oreslang-lsp/src/lib.rs"
       - "crates/oreslang-cli/Cargo.toml"
+      - "crates/oreslang-cli/build.rs"
+      - "crates/oreslang-cli/src/**"
       - "crates/oreslang-cli/tests/brand_alias.rs"
+      - "crates/oreslang-cli/tests/managed_toolchain.rs"
+      - "crates/oreslang-cli/tests/fixtures/managed_toolchain_backend.rs"
+      - "crates/oreslang-cli/tests/support/function_coverage.rs"
+      - "Cargo.lock"
   workflow_dispatch:
 
 permissions:
@@ -33,6 +39,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Setup pinned Rust
         uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249
         with:
@@ -44,6 +51,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Public CLI tests failed' }
           cargo build --release --locked --bins
           if ($LASTEXITCODE -ne 0) { throw 'Public CLI build failed' }
+      - name: Exercise managed installs through atto
+        run: cargo test --locked -p oreslang-cli --test managed_toolchain -- --ignored
       - name: Build isolated MOCK backend and smoke installer layout
         shell: pwsh
         run: |
