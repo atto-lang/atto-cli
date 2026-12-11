@@ -64,12 +64,34 @@ Language build/check/execute developer CLI and compiler invocation contracts bel
 
 Before an authorized transfer, coordinate in [historical Oreslang migration issue #26](https://github.com/ores-truffle-oreslang/.github/issues/26) (provenance only; current organization: [atto-lang](https://github.com/atto-lang)) and review the authorized runbook. Record source/target administrators, numeric ID, exact SHA/tree, history, visibility, access, rulesets, open PRs/issues, releases, packages, consumers, CI/billing/runners, secrets, deploy keys, apps, webhooks, Pages and rollback ownership. Verify unchanged ID/history/tree and restored controls afterward; execute exact-head tests before changing consumers. Zero-step jobs are NOT_EXECUTED; host-only and source-free checks do not certify compiled guest execution or production capabilities.
 
-## Coverage extension (draft)
+## Separately installed components
+
+Official components can be installed on first use by a launcher built with a
+[release component catalog](docs/COMPONENT_RELEASES.md). Local source builds
+continue to support explicit overrides and existing sibling or PATH lookup.
+
+### Scaffold source with `atto gen`
+
+```sh
+atto gen module billing --dir src
+atto gen actor Counter --dir src
+atto gen actor SerialCounter --dir src --serial
+```
+
+Each command creates a single `.atto` file, using the supplied name for the
+file and capitalizing the first letter in its declaration. The default
+directory is the current directory. Existing files cause an error.
+
+Install the generator ahead of time with `atto toolchain install gen` from a
+release catalog that includes it. For a source checkout, build the launcher
+and its sibling generator with `cargo build --locked --bin atto --bin atto-gen`.
+
+### Coverage, index and debugger extensions
 
 The public command is `atto coverage`. The Rust CLI launches the separately
 installed coverage extension executable (internal name `atto-coverage`),
 first using an explicit `ATTO_COVERAGE_CLI` override, otherwise a sibling of the
-CLI executable, then PATH. No shell sourcing, downloading or project scripts.
+CLI executable, then PATH when the release has no managed coverage entry.
 Arguments, working directory, stdio and child exit status are preserved; a
 missing or interrupted extension is inconclusive (exit 2). No fallback from a
 broken explicit override. Examples: `atto coverage list-maps runtime.sqlite`,
@@ -85,8 +107,8 @@ forwarded unchanged, including `--help`, `--version`, `--` and empty arguments;
 the extension owns their meaning. This command is distinct from the proposed
 `atto run app.atto --debugger` runtime activation. This draft adds no listener,
 remote attachment, compiler instrumentation, or runtime activation. Install only
-trusted extension binaries; this dispatcher does not authenticate them or check
-version compatibility. Exact-head tests are required before claiming support.
+trusted local extension binaries. Managed extensions are pinned by version and
+SHA-256 in the launcher catalog.
 
 ### Experimental instrumented build
 
