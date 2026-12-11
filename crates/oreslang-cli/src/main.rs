@@ -405,7 +405,9 @@ fn extension(
     }
     let configured = std::env::var_os(override_env);
     if configured.is_none() {
-        let needs_compiler = component == Component::Index && index_needs_compiler(&args.args);
+        let needs_compiler = component == Component::Index
+            && std::env::var_os("ATTOC").is_none()
+            && index_needs_compiler(&args.args);
         if let Some(status) = managed(component, &args.args, needs_compiler, |child| {
             child.env(active_env, "1");
         }) {
@@ -451,11 +453,22 @@ fn extension(
 
 fn index_needs_compiler(args: &[OsString]) -> bool {
     let subcommand = args.first().and_then(|arg| arg.to_str());
-    let compile = matches!(subcommand, Some("update" | "pr"))
-        || (subcommand == Some("serve") && args.iter().any(|arg| arg == "--auto-refresh"));
-    return compile
-        && std::env::var_os("ATTOC").is_none()
-        && !args.iter().any(|arg| arg == "--attoc");
+    let has = |flag: &str| args.iter().skip(1).any(|arg| arg == flag);
+    if has("--attoc") {
+        return false;
+    }
+    return match subcommand {
+        Some("update") => true,
+        Some("pr") => {
+            let git_flags = args
+                .get(1)
+                .and_then(|arg| arg.to_str())
+                .is_some_and(|arg| arg.starts_with("--"));
+            git_flags && (has("--pr") || (has("--base") && has("--head")))
+        }
+        Some("serve") => has("--mcp") && (has("--auto-refresh") || has("--allow-pr")),
+        _ => false,
+    };
 }
 
 fn lsp(args: LspArgs) -> ExitCode {
@@ -550,6 +563,23 @@ fn emit(diagnostics: &[Diagnostic], format: OutputFormat) {
 mod tests {
     use super::*;
     use oreslang_cli::backend::validate_compiler_arg;
+
+    #[test]
+    fn index_selects_the_compiler_only_for_source_operations() {
+        let needs = |args: &[&str]| {
+            index_needs_compiler(&args.iter().map(OsString::from).collect::<Vec<_>>())
+        };
+        assert!(needs(&["update", "."]));
+        assert!(needs(&["pr", "--base", "main", "--head", "HEAD"]));
+        assert!(needs(&["pr", "--pr", "42"]));
+        assert!(needs(&["serve", "--mcp", "--auto-refresh"]));
+        assert!(needs(&["serve", "--mcp", "--allow-pr"]));
+        assert!(!needs(&["pr", "snapshot", "snapshot.sqlite"]));
+        assert!(!needs(&["pr", "candidate", "candidate.sqlite"]));
+        assert!(!needs(&["pr", "--help"]));
+        assert!(!needs(&["serve", "--mcp"]));
+        assert!(!needs(&["update", "--attoc", "/custom/attoc"]));
+    }
 
     #[test]
     fn permission_flags_never_take_grants_from_ambient_environment() {
