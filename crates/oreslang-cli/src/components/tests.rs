@@ -19,6 +19,20 @@ fn zed_url(archive: &[u8]) -> String {
     );
 }
 
+fn zed_metadata(archive: &[u8], version: &str) -> Vec<u8> {
+    return serde_json::to_vec(&json!({
+        "schema": "zpkg.binary-artifact-metadata/v1",
+        "org": "atto-lang",
+        "name": "atto-index",
+        "version": version,
+        "platform": { "target": TARGET },
+        "format": "zip",
+        "sha256": bytes_digest(archive),
+        "size": archive.len()
+    }))
+    .unwrap();
+}
+
 fn fixture_archive(executable: &[u8]) -> Vec<u8> {
     let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let path = format!("bin/{}", Component::Index.binary());
@@ -86,7 +100,7 @@ fn assembles_catalog_from_release_inventory() {
         "component": "index",
         "version": "1.2.7",
         "archive": "index.zip",
-        "urls": [GITHUB]
+        "zed": true
     }]);
     let directory = tempfile::tempdir().unwrap();
     let inventory = directory.path().join("inventory.json");
@@ -94,11 +108,84 @@ fn assembles_catalog_from_release_inventory() {
     fs::write(&inventory, serde_json::to_vec(&input).unwrap()).unwrap();
     let catalog = Catalog::parse(&assemble_catalog(&inventory).unwrap()).unwrap();
     let package = catalog.get(Component::Index).unwrap();
+    assert_eq!(package.zed_package.as_deref(), Some("atto-index"));
     assert_eq!(package.archive.sha256, bytes_digest(&archive));
     assert_eq!(package.executable.sha256, bytes_digest(FIXTURE));
     input[0]["version"] = json!("1.2.8");
     fs::write(&inventory, serde_json::to_vec(&input).unwrap()).unwrap();
     assert!(assemble_catalog(&inventory).is_err());
+}
+
+#[test]
+fn installs_from_the_qualified_zed_registry_then_runs_offline() {
+    let archive = fixture_archive(FIXTURE);
+    let mut document = manifest(&archive);
+    document["components"][0]["zed_package"] = json!("atto-index");
+    let catalog = catalog(&document).unwrap();
+    let package = catalog.get(Component::Index).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let requests = AtomicUsize::new(0);
+    let path = install(package, cache.path(), false, |url| {
+        match requests.fetch_add(1, Ordering::SeqCst) {
+            0 => {
+                assert_eq!(url, format!("{ZED_API}/v1/packages/atto-lang/atto-index/versions/1.2.7/artifacts/{TARGET}/zip"));
+                Ok(Box::new(Cursor::new(zed_metadata(&archive, "1.2.7"))))
+            }
+            1 => {
+                assert_eq!(url, zed_url(&archive));
+                Ok(Box::new(Cursor::new(archive.clone())))
+            }
+            _ => panic!("qualified install must not fetch a GitHub mirror"),
+        }
+    }).unwrap();
+    assert_eq!(requests.load(Ordering::SeqCst), 2);
+    assert_eq!(fs::read(&path).unwrap(), FIXTURE);
+    assert_eq!(
+        install(package, cache.path(), true, |_| unreachable!()).unwrap(),
+        path
+    );
+}
+
+#[test]
+fn rejects_mismatched_zed_metadata_without_falling_back() {
+    let archive = fixture_archive(FIXTURE);
+    let mut document = manifest(&archive);
+    document["components"][0]["zed_package"] = json!("atto-index");
+    let catalog = catalog(&document).unwrap();
+    let package = catalog.get(Component::Index).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let requests = AtomicUsize::new(0);
+    let error = install(package, cache.path(), false, |_| {
+        assert_eq!(requests.fetch_add(1, Ordering::SeqCst), 0);
+        Ok(Box::new(Cursor::new(zed_metadata(&archive, "1.2.8"))))
+    })
+    .unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("differs from the pinned component"));
+    assert_eq!(requests.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn installs_pinned_zed_blob_when_qualified_metadata_is_unavailable() {
+    let archive = fixture_archive(FIXTURE);
+    let mut document = manifest(&archive);
+    document["components"][0]["zed_package"] = json!("atto-index");
+    let catalog = catalog(&document).unwrap();
+    let package = catalog.get(Component::Index).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let path = install(package, cache.path(), false, |url| {
+        if url.starts_with(ZED_API) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "older registry deployment",
+            ));
+        }
+        assert_eq!(url, zed_url(&archive));
+        return Ok(Box::new(Cursor::new(archive.clone())));
+    })
+    .unwrap();
+    assert_eq!(fs::read(path).unwrap(), FIXTURE);
 }
 
 #[test]

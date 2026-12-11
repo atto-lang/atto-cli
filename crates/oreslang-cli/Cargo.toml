@@ -36,3 +36,10 @@ path = "src/bin/atto-build.rs"
 [[bin]]
 name = "atto-run"
 path = "src/bin/atto-run.rs"
+
+[dev-dependencies]
+toml = "=0.8.23"
+
+[[example]]
+name = "zed-cli-manifest"
+test = true

@@ -14,6 +14,8 @@ const TARGET: &str = env!("ATTO_COMPONENT_TARGET");
 const SCHEMA: &str = "atto.components.v1";
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DESCRIPTOR_BYTES: u64 = 64 * 1024;
+const ZED_API: &str = "https://api.zpkg.net";
+const ZED_ARTIFACTS: &str = "https://registry.zpkg.net/v1/artifacts/";
 
 pub const COMPILER_ENV: &str = "ATTO_MANAGED_COMPILER";
 
@@ -79,6 +81,9 @@ struct Package {
     version: String,
     archive: Fingerprint,
     executable: Fingerprint,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zed_package: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     urls: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     compiler: Option<Component>,
@@ -173,7 +178,8 @@ impl Catalog {
             Version::parse(&package.version).map_err(io::Error::other)?;
             package.archive.validate()?;
             package.executable.validate()?;
-            if !(1..=3).contains(&package.urls.len())
+            if package.urls.len() > 3
+                || (package.urls.is_empty() && package.zed_package.is_none())
                 || package
                     .urls
                     .iter()
@@ -182,6 +188,13 @@ impl Catalog {
                 return Err(invalid(
                     "component catalog requires approved HTTPS download URLs",
                 ));
+            }
+            if package
+                .zed_package
+                .as_deref()
+                .is_some_and(|name| !is_package_name(name))
+            {
+                return Err(invalid("invalid Zed package name in component catalog"));
             }
             if matches!(package.component, Component::Build | Component::Run)
                 && package.compiler.is_none()
@@ -245,6 +258,24 @@ impl Catalog {
         return Ok(());
     }
 
+    pub fn import(&self, component: Component, archive: &Path) -> io::Result<()> {
+        let package = self.get(component).ok_or_else(|| {
+            invalid(format!(
+                "{} is unavailable in the selected toolchain",
+                component.name()
+            ))
+        })?;
+        if !fs::metadata(archive)?.is_file() {
+            return Err(invalid("component archive must be a regular file"));
+        }
+        let mut file = File::open(archive)?;
+        package.archive.copy_verified(&mut file, io::sink())?;
+        file.seek(SeekFrom::Start(0))?;
+        let root = cache_root()?;
+        install_from(package, &root, false, || Ok(Box::new(file)))?;
+        return Ok(());
+    }
+
     pub fn resolve(
         &self,
         component: Component,
@@ -283,7 +314,10 @@ pub fn assemble_catalog(inventory: &Path) -> io::Result<Vec<u8>> {
         component: Component,
         version: String,
         archive: PathBuf,
+        #[serde(default)]
         urls: Vec<String>,
+        #[serde(default)]
+        zed: bool,
         compiler: Option<Component>,
     }
 
@@ -297,7 +331,7 @@ pub fn assemble_catalog(inventory: &Path) -> io::Result<Vec<u8>> {
         archive.seek(SeekFrom::Start(0))?;
         let mut zip = zip::ZipArchive::new(archive).map_err(io::Error::other)?;
         let executable = Fingerprint::read(entrypoint(&mut zip, candidate.component)?)?;
-        verify_descriptor(
+        let package_name = verify_descriptor(
             &mut zip,
             candidate.component,
             &candidate.version,
@@ -308,6 +342,7 @@ pub fn assemble_catalog(inventory: &Path) -> io::Result<Vec<u8>> {
             version: candidate.version,
             archive: fingerprint,
             executable,
+            zed_package: candidate.zed.then_some(package_name),
             urls: candidate.urls,
             compiler: candidate.compiler,
         });
@@ -328,7 +363,7 @@ fn verify_descriptor<R: Read + Seek>(
     component: Component,
     version: &str,
     executable: &Fingerprint,
-) -> io::Result<()> {
+) -> io::Result<String> {
     #[derive(Deserialize)]
     struct Descriptor {
         schema: String,
@@ -398,7 +433,7 @@ fn verify_descriptor<R: Read + Seek>(
             "component entrypoint must be a standalone executable",
         ));
     }
-    return Ok(());
+    return Ok(descriptor.package.name);
 }
 
 pub struct Resolved {
@@ -407,7 +442,7 @@ pub struct Resolved {
 }
 
 fn approved_url(url: &str, sha256: &str) -> bool {
-    if let Some(digest) = url.strip_prefix("https://registry.zpkg.net/v1/artifacts/") {
+    if let Some(digest) = url.strip_prefix(ZED_ARTIFACTS) {
         return digest == sha256;
     }
     let Some(path) = url.strip_prefix("https://github.com/atto-lang/") else {
@@ -425,6 +460,14 @@ fn approved_url(url: &str, sha256: &str) -> bool {
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
     });
+}
+
+fn is_package_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    return bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
 }
 
 fn cache_root() -> io::Result<PathBuf> {
@@ -459,11 +502,91 @@ fn download(url: &str) -> io::Result<Box<dyn Read>> {
     return Ok(Box::new(response.into_body().into_reader()));
 }
 
+fn open_archive(
+    package: &Package,
+    fetch: impl Fn(&str) -> io::Result<Box<dyn Read>>,
+) -> io::Result<Box<dyn Read>> {
+    let mut last_error = None;
+    if let Some(name) = &package.zed_package {
+        let route = format!(
+            "{ZED_API}/v1/packages/atto-lang/{name}/versions/{}/artifacts/{TARGET}/zip",
+            package.version,
+        );
+        if let Ok(metadata) = fetch(&route) {
+            verify_zed_metadata(metadata, name, package)?;
+        }
+        // Older registry deployments can serve the pinned blob without the
+        // qualified metadata route. The embedded catalog still binds its bytes.
+        match fetch(&format!("{ZED_ARTIFACTS}{}", package.archive.sha256)) {
+            Ok(artifact) => return Ok(artifact),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    for url in &package.urls {
+        match fetch(url) {
+            Ok(artifact) => return Ok(artifact),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    return Err(last_error.unwrap_or_else(|| invalid("component has no download source")));
+}
+
+fn verify_zed_metadata(metadata: impl Read, name: &str, package: &Package) -> io::Result<()> {
+    #[derive(Deserialize)]
+    struct Metadata {
+        schema: String,
+        org: String,
+        name: String,
+        version: String,
+        platform: Platform,
+        format: String,
+        sha256: String,
+        size: u64,
+    }
+
+    #[derive(Deserialize)]
+    struct Platform {
+        target: String,
+    }
+
+    let mut bytes = Vec::new();
+    metadata
+        .take(MAX_DESCRIPTOR_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_DESCRIPTOR_BYTES {
+        return Err(invalid("Zed artifact metadata exceeds its size limit"));
+    }
+    let metadata: Metadata = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    if metadata.schema != "zpkg.binary-artifact-metadata/v1"
+        || metadata.org != "atto-lang"
+        || metadata.name != name
+        || metadata.version != package.version
+        || metadata.platform.target != TARGET
+        || metadata.format != "zip"
+        || metadata.sha256 != package.archive.sha256
+        || metadata.size != package.archive.size
+    {
+        return Err(invalid(
+            "Zed artifact metadata differs from the pinned component",
+        ));
+    }
+    return Ok(());
+}
+
 fn install(
     package: &Package,
     root: &Path,
     offline: bool,
     fetch: impl Fn(&str) -> io::Result<Box<dyn Read>>,
+) -> io::Result<PathBuf> {
+    return install_from(package, root, offline, || open_archive(package, fetch));
+}
+
+fn install_from(
+    package: &Package,
+    root: &Path,
+    offline: bool,
+    open: impl FnOnce() -> io::Result<Box<dyn Read>>,
 ) -> io::Result<PathBuf> {
     let component_dir = root
         .join(package.component.name())
@@ -508,22 +631,7 @@ fn install(
         package.version
     );
     let mut archive = NamedTempFile::new_in(&component_dir)?;
-    let mut fetch_error = None;
-    for url in &package.urls {
-        match fetch(url) {
-            Ok(input) => {
-                package.archive.copy_verified(input, &mut archive)?;
-                fetch_error = None;
-                break;
-            }
-            Err(error) => {
-                fetch_error = Some(error);
-            }
-        }
-    }
-    if let Some(error) = fetch_error {
-        return Err(error);
-    }
+    package.archive.copy_verified(open()?, &mut archive)?;
 
     archive.seek(SeekFrom::Start(0))?;
     let mut zip = zip::ZipArchive::new(archive.as_file_mut()).map_err(io::Error::other)?;

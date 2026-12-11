@@ -68,6 +68,12 @@ enum ToolchainAction {
         #[arg(required = true, num_args = 1.., value_enum)]
         components: Vec<Component>,
     },
+    /// Import a previously downloaded, release-pinned component archive.
+    Import {
+        #[arg(value_enum)]
+        component: Component,
+        archive: PathBuf,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
@@ -217,6 +223,7 @@ fn toolchain(args: ToolchainArgs) -> ExitCode {
                 Ok(())
             }
             ToolchainAction::Install { components } => catalog.preinstall(&components),
+            ToolchainAction::Import { component, archive } => catalog.import(component, &archive),
         }
     });
     if let Err(error) = result {
