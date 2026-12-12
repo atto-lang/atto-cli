@@ -171,7 +171,12 @@ mod tests {
         emit: "exe",
     };
 
-    fn candidate(backend: &'static str, rank: u32, digest: &'static str, bits: u16) -> Candidate<'static> {
+    fn candidate(
+        backend: &'static str,
+        rank: u32,
+        digest: &'static str,
+        bits: u16,
+    ) -> Candidate<'static> {
         Candidate {
             target: TARGET,
             backend,
@@ -215,19 +220,42 @@ mod tests {
             for b in 0..256 {
                 let entries = [candidate("llvm", 0, A, a), candidate("forge", 1, B, b)];
                 let reverse = [entries[1], entries[0]];
-                for profile in [Profile::Dev, Profile::Release, Profile::StrictAot, Profile::HardRt] {
+                for profile in [
+                    Profile::Dev,
+                    Profile::Release,
+                    Profile::StrictAot,
+                    Profile::HardRt,
+                ] {
                     for scope in [Scope::Guest, Scope::Host] {
                         for gc in [Gc::None, Gc::Allowed] {
                             for backend in [None, Some("llvm"), Some("forge")] {
-                                let q = Request { profile, scope, gc, backend, ..request() };
+                                let q = Request {
+                                    profile,
+                                    scope,
+                                    gc,
+                                    backend,
+                                    ..request()
+                                };
                                 let mask = 3
                                     | if profile == Profile::Dev { 0 } else { 4 }
                                     | if matches!(profile, Profile::StrictAot | Profile::HardRt) {
-                                        if scope == Scope::Host { 24 } else { 8 }
-                                    } else { 0 }
+                                        if scope == Scope::Host {
+                                            24
+                                        } else {
+                                            8
+                                        }
+                                    } else {
+                                        0
+                                    }
                                     | if gc == Gc::None || profile == Profile::HardRt {
-                                        if scope == Scope::Host { 96 } else { 32 }
-                                    } else { 0 }
+                                        if scope == Scope::Host {
+                                            96
+                                        } else {
+                                            32
+                                        }
+                                    } else {
+                                        0
+                                    }
                                     | if profile == Profile::HardRt { 128 } else { 0 };
                                 let expected = if backend != Some("forge") && a & mask == mask {
                                     1
@@ -253,19 +281,120 @@ mod tests {
         let a = candidate("llvm", 0, A, 255);
         let b = candidate("forge", 1, B, 255);
         let q = request();
-        assert_eq!(resolve(&q, &[a, Candidate { rank: 0, ..b }]).unwrap_err(), ResolveError::AmbiguousRegistry);
-        assert_eq!(resolve(&q, &[a, Candidate { rank: 2, ..a }]).unwrap_err(), ResolveError::AmbiguousRegistry);
-        assert_eq!(resolve(&q, &[a, Candidate { digest: "bad", ..b }]).unwrap_err(), ResolveError::InvalidRegistry);
-        assert_eq!(resolve(&q, &[Candidate { guest_aot: false, ..a }]).unwrap_err(), ResolveError::InvalidRegistry);
-        assert_eq!(resolve(&q, &[Candidate { guest_zero_gc: false, ..a }]).unwrap_err(), ResolveError::InvalidRegistry);
-        assert_eq!(resolve(&Request { backend: Some("../llvm"), ..q }, &[a]).unwrap_err(), ResolveError::InvalidRequest);
-        assert_eq!(resolve(&Request { pin: Some(A), ..q }, &[a]).unwrap_err(), ResolveError::InvalidRequest);
-        assert_eq!(resolve(&Request { backend: Some("llvm"), pin: Some(B), ..q }, &[a, b]).unwrap_err(), ResolveError::NoQualifiedBackend);
-        assert_eq!(resolve(&Request { backend: Some("llvm"), ..q }, &[Candidate { verified: false, ..a }, b]).unwrap_err(), ResolveError::NoQualifiedBackend);
-        assert_eq!(resolve(&Request { target: Target { arch: "arm64", ..TARGET }, ..q }, &[a,b]).unwrap_err(), ResolveError::NoQualifiedBackend);
-        assert_eq!(resolve(&Request { backend: Some("forge"), pin: Some(B), ..q }, &[a,b]).unwrap().digest, B);
-        assert_eq!(resolve(&q, &[]).unwrap_err(), ResolveError::NoQualifiedBackend);
-        let malformed = Candidate { digest: "bad", rank: 3, ..b };
+        assert_eq!(
+            resolve(&q, &[a, Candidate { rank: 0, ..b }]).unwrap_err(),
+            ResolveError::AmbiguousRegistry
+        );
+        assert_eq!(
+            resolve(&q, &[a, Candidate { rank: 2, ..a }]).unwrap_err(),
+            ResolveError::AmbiguousRegistry
+        );
+        assert_eq!(
+            resolve(&q, &[a, Candidate { digest: "bad", ..b }]).unwrap_err(),
+            ResolveError::InvalidRegistry
+        );
+        assert_eq!(
+            resolve(
+                &q,
+                &[Candidate {
+                    guest_aot: false,
+                    ..a
+                }]
+            )
+            .unwrap_err(),
+            ResolveError::InvalidRegistry
+        );
+        assert_eq!(
+            resolve(
+                &q,
+                &[Candidate {
+                    guest_zero_gc: false,
+                    ..a
+                }]
+            )
+            .unwrap_err(),
+            ResolveError::InvalidRegistry
+        );
+        assert_eq!(
+            resolve(
+                &Request {
+                    backend: Some("../llvm"),
+                    ..q
+                },
+                &[a]
+            )
+            .unwrap_err(),
+            ResolveError::InvalidRequest
+        );
+        assert_eq!(
+            resolve(&Request { pin: Some(A), ..q }, &[a]).unwrap_err(),
+            ResolveError::InvalidRequest
+        );
+        assert_eq!(
+            resolve(
+                &Request {
+                    backend: Some("llvm"),
+                    pin: Some(B),
+                    ..q
+                },
+                &[a, b]
+            )
+            .unwrap_err(),
+            ResolveError::NoQualifiedBackend
+        );
+        assert_eq!(
+            resolve(
+                &Request {
+                    backend: Some("llvm"),
+                    ..q
+                },
+                &[
+                    Candidate {
+                        verified: false,
+                        ..a
+                    },
+                    b
+                ]
+            )
+            .unwrap_err(),
+            ResolveError::NoQualifiedBackend
+        );
+        assert_eq!(
+            resolve(
+                &Request {
+                    target: Target {
+                        arch: "arm64",
+                        ..TARGET
+                    },
+                    ..q
+                },
+                &[a, b]
+            )
+            .unwrap_err(),
+            ResolveError::NoQualifiedBackend
+        );
+        assert_eq!(
+            resolve(
+                &Request {
+                    backend: Some("forge"),
+                    pin: Some(B),
+                    ..q
+                },
+                &[a, b]
+            )
+            .unwrap()
+            .digest,
+            B
+        );
+        assert_eq!(
+            resolve(&q, &[]).unwrap_err(),
+            ResolveError::NoQualifiedBackend
+        );
+        let malformed = Candidate {
+            digest: "bad",
+            rank: 3,
+            ..b
+        };
         let duplicate = Candidate { rank: 2, ..a };
         for entries in [[a, duplicate, malformed], [malformed, duplicate, a]] {
             assert_eq!(
@@ -275,14 +404,34 @@ mod tests {
         }
         let malformed_digest = format!("{}\n", "a".repeat(63));
         assert_eq!(
-            resolve(&q, &[Candidate { digest: &malformed_digest, ..a }]).unwrap_err(),
+            resolve(
+                &q,
+                &[Candidate {
+                    digest: &malformed_digest,
+                    ..a
+                }]
+            )
+            .unwrap_err(),
             ResolveError::InvalidRegistry
         );
         assert_eq!(
-            resolve(&Request { target: Target { platform: "linux\n", ..TARGET }, ..q }, &[a]).unwrap_err(),
+            resolve(
+                &Request {
+                    target: Target {
+                        platform: "linux\n",
+                        ..TARGET
+                    },
+                    ..q
+                },
+                &[a]
+            )
+            .unwrap_err(),
             ResolveError::InvalidRequest
         );
-        let max_rank = Candidate { rank: u32::MAX, ..a };
+        let max_rank = Candidate {
+            rank: u32::MAX,
+            ..a
+        };
         assert_eq!(resolve(&q, &[max_rank]).unwrap().rank, u32::MAX);
     }
 
@@ -320,7 +469,13 @@ mod tests {
                 _ => panic!("invalid backend vector"),
             };
             let expected: u8 = fields[6].parse().unwrap();
-            let q = Request { profile, scope, gc, backend, ..request() };
+            let q = Request {
+                profile,
+                scope,
+                gc,
+                backend,
+                ..request()
+            };
             let entries = [candidate("llvm", 0, A, a), candidate("forge", 1, B, b)];
             assert_eq!(outcome(&q, &entries), expected, "vector {}", count);
             count += 1;

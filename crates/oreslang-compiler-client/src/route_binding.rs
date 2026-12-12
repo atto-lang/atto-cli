@@ -26,7 +26,8 @@ pub fn bind_preview<'a>(
     source: &Path,
     staging_output: &Path,
 ) -> Result<BoundPreview<'a>, BindingError> {
-    if request.profile != Profile::Dev || request.scope != Scope::Guest || request.gc != Gc::Allowed {
+    if request.profile != Profile::Dev || request.scope != Scope::Guest || request.gc != Gc::Allowed
+    {
         return Err(BindingError::UnsupportedPolicy);
     }
     let candidate = resolve(request, registry).map_err(BindingError::Resolution)?;
@@ -53,7 +54,10 @@ pub fn bind_preview<'a>(
     if plan.backend != candidate.backend {
         return Err(BindingError::UnsupportedRoute);
     }
-    Ok(BoundPreview { selected_digest: candidate.digest, plan })
+    Ok(BoundPreview {
+        selected_digest: candidate.digest,
+        plan,
+    })
 }
 
 #[cfg(test)]
@@ -63,13 +67,37 @@ mod tests {
 
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    const TARGET: Target<'static> = Target { platform: "linux", arch: "amd64", abi: "gnu", emit: "llvm-ir" };
+    const TARGET: Target<'static> = Target {
+        platform: "linux",
+        arch: "amd64",
+        abi: "gnu",
+        emit: "llvm-ir",
+    };
     fn candidate(backend: &'static str, rank: u32, digest: &'static str) -> Candidate<'static> {
-        Candidate { target: TARGET, backend, digest, rank, installed: true, verified: true, release: true,
-            guest_aot: true, host_aot: true, guest_zero_gc: true, host_zero_gc: true, hard_rt: true }
+        Candidate {
+            target: TARGET,
+            backend,
+            digest,
+            rank,
+            installed: true,
+            verified: true,
+            release: true,
+            guest_aot: true,
+            host_aot: true,
+            guest_zero_gc: true,
+            host_zero_gc: true,
+            hard_rt: true,
+        }
     }
     fn request() -> Request<'static> {
-        Request { target: TARGET, profile: Profile::Dev, scope: Scope::Guest, gc: Gc::Allowed, backend: None, pin: None }
+        Request {
+            target: TARGET,
+            profile: Profile::Dev,
+            scope: Scope::Guest,
+            gc: Gc::Allowed,
+            backend: None,
+            pin: None,
+        }
     }
 
     #[test]
@@ -78,17 +106,47 @@ mod tests {
         let src = root.join("input.atto");
         let out = root.join("output.ll");
         let entries = [candidate("llvm", 1, A), candidate("forge", 0, B)];
-        assert_eq!(bind_preview(&request(), &entries, &src, &out), Err(BindingError::UnsupportedRoute));
-        let q = Request { backend: Some("llvm"), pin: Some(A), ..request() };
+        assert_eq!(
+            bind_preview(&request(), &entries, &src, &out),
+            Err(BindingError::UnsupportedRoute)
+        );
+        let q = Request {
+            backend: Some("llvm"),
+            pin: Some(A),
+            ..request()
+        };
         let p = bind_preview(&q, &entries, &src, &out).unwrap();
         assert_eq!(p.selected_digest, A);
         assert_eq!(p.plan.backend, "llvm");
-        assert_eq!(bind_preview(&Request { pin: Some(B), ..q }, &entries, &src, &out), Err(BindingError::Resolution(ResolveError::NoQualifiedBackend)));
+        assert_eq!(
+            bind_preview(&Request { pin: Some(B), ..q }, &entries, &src, &out),
+            Err(BindingError::Resolution(ResolveError::NoQualifiedBackend))
+        );
         for profile in [Profile::Release, Profile::StrictAot, Profile::HardRt] {
-            assert_eq!(bind_preview(&Request { profile, ..q }, &entries, &src, &out), Err(BindingError::UnsupportedPolicy));
+            assert_eq!(
+                bind_preview(&Request { profile, ..q }, &entries, &src, &out),
+                Err(BindingError::UnsupportedPolicy)
+            );
         }
-        assert_eq!(bind_preview(&Request { gc: Gc::None, ..q }, &entries, &src, &out), Err(BindingError::UnsupportedPolicy));
-        assert_eq!(bind_preview(&Request { scope: Scope::Host, ..q }, &entries, &src, &out), Err(BindingError::UnsupportedPolicy));
-        assert_eq!(bind_preview(&q, &entries, &src, &root.join("output.exe")), Err(BindingError::Plan(PlanError::InvalidOutput)));
+        assert_eq!(
+            bind_preview(&Request { gc: Gc::None, ..q }, &entries, &src, &out),
+            Err(BindingError::UnsupportedPolicy)
+        );
+        assert_eq!(
+            bind_preview(
+                &Request {
+                    scope: Scope::Host,
+                    ..q
+                },
+                &entries,
+                &src,
+                &out
+            ),
+            Err(BindingError::UnsupportedPolicy)
+        );
+        assert_eq!(
+            bind_preview(&q, &entries, &src, &root.join("output.exe")),
+            Err(BindingError::Plan(PlanError::InvalidOutput))
+        );
     }
 }

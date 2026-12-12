@@ -23,7 +23,10 @@ pub fn check_args(
     source: &Path,
 ) -> Result<Vec<OsString>, AdapterError> {
     if !source.is_absolute()
-        || !matches!(source.extension().and_then(OsStr::to_str), Some("atto" | "ores"))
+        || !matches!(
+            source.extension().and_then(OsStr::to_str),
+            Some("atto" | "ores")
+        )
     {
         return Err(AdapterError::InvalidSourcePath);
     }
@@ -49,11 +52,17 @@ mod tests {
             .join("source with spaces.atto");
         for backend in ["java", "llvm", "rust"] {
             let result = check_args(backend, CheckScope::BackendLocal, &source).unwrap();
-            assert_eq!(result, vec![OsString::from("--check"), source.as_os_str().to_owned()]);
+            assert_eq!(
+                result,
+                vec![OsString::from("--check"), source.as_os_str().to_owned()]
+            );
         }
         for backend in ["forge", "cranelift", "net"] {
             let result = check_args(backend, CheckScope::BackendLocal, &source).unwrap();
-            assert_eq!(result, vec![OsString::from("check"), source.as_os_str().to_owned()]);
+            assert_eq!(
+                result,
+                vec![OsString::from("check"), source.as_os_str().to_owned()]
+            );
         }
         let result = check_args("js", CheckScope::ScalarV1, &source).unwrap();
         assert_eq!(
@@ -79,7 +88,11 @@ mod tests {
             Err(AdapterError::InvalidSourcePath)
         );
         assert_eq!(
-            check_args("llvm", CheckScope::BackendLocal, &source.with_extension("txt")),
+            check_args(
+                "llvm",
+                CheckScope::BackendLocal,
+                &source.with_extension("txt")
+            ),
             Err(AdapterError::InvalidSourcePath)
         );
     }

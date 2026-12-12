@@ -14,11 +14,25 @@ use std::process::ExitCode;
 const MAX_REGISTRY_BYTES: u64 = 1024 * 1024;
 const MAX_CANDIDATES: usize = 1024;
 const BACKENDS: [&str; 11] = [
-    "java", "llvm", "forge", "rust", "cranelift", "js", "wasm", "net", "hdl", "realtime", "atto",
+    "java",
+    "llvm",
+    "forge",
+    "rust",
+    "cranelift",
+    "js",
+    "wasm",
+    "net",
+    "hdl",
+    "realtime",
+    "atto",
 ];
 
 #[derive(Parser)]
-#[command(name = "attoc", version, about = "Atto compiler planning preview; compilation disabled")]
+#[command(
+    name = "attoc",
+    version,
+    about = "Atto compiler planning preview; compilation disabled"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -240,15 +254,23 @@ fn run(command: Command) -> Result<serde_json::Value, &'static str> {
             let selected = resolve(&request, &candidates).map_err(error_code)?;
             let route = match (source, staging_output) {
                 (Some(source), Some(output)) => {
-                    let bound = bind_preview(&request, &candidates, &source, &output)
-                        .map_err(|e| match e {
+                    let bound = bind_preview(&request, &candidates, &source, &output).map_err(
+                        |e| match e {
                             BindingError::UnsupportedPolicy => "unsupported-route-policy",
                             BindingError::Resolution(e) => error_code(e),
                             BindingError::UnsupportedRoute => "unsupported-route",
                             BindingError::Plan(_) => "invalid-route-path",
-                        })?;
-                    let args: Vec<_> = bound.plan.args.iter().map(|arg| arg.to_str().ok_or("invalid-route-path")).collect::<Result<_, _>>()?;
-                    if bound.selected_digest != selected.digest || bound.plan.backend != selected.backend {
+                        },
+                    )?;
+                    let args: Vec<_> = bound
+                        .plan
+                        .args
+                        .iter()
+                        .map(|arg| arg.to_str().ok_or("invalid-route-path"))
+                        .collect::<Result<_, _>>()?;
+                    if bound.selected_digest != selected.digest
+                        || bound.plan.backend != selected.backend
+                    {
                         return Err("route-identity-mismatch");
                     }
                     Some(json!({

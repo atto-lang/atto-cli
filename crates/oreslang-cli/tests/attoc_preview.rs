@@ -100,18 +100,33 @@ fn malformed_registry_and_no_downgrade() {
     let mut data = registry();
     data["candidates"][0]["host_zero_gc"] = json!(false);
     let path = f.registry(&data.to_string());
-    rejected(plan(&path, &["--backend=llvm"]), "no-matching-preview-candidate");
+    rejected(
+        plan(&path, &["--backend=llvm"]),
+        "no-matching-preview-candidate",
+    );
     rejected(plan(&path, &["--backend=unknown"]), "invalid-request");
     rejected(
-        plan(&path, &["--backend=forge", "--pin=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]),
+        plan(
+            &path,
+            &[
+                "--backend=forge",
+                "--pin=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ],
+        ),
         "no-matching-preview-candidate",
     );
     let mut data = registry();
     data["schema_version"] = json!(2);
-    rejected(plan(&f.registry(&data.to_string()), &[]), "unsupported-registry-version");
+    rejected(
+        plan(&f.registry(&data.to_string()), &[]),
+        "unsupported-registry-version",
+    );
     let mut data = registry();
     data["candidates"][0]["executable"] = json!("/tmp/untrusted");
-    rejected(plan(&f.registry(&data.to_string()), &[]), "invalid-registry-json");
+    rejected(
+        plan(&f.registry(&data.to_string()), &[]),
+        "invalid-registry-json",
+    );
     let duplicate = registry().to_string().replacen(
         "\"schema_version\":1",
         "\"schema_version\":1,\"schema_version\":1",
@@ -124,7 +139,10 @@ fn malformed_registry_and_no_downgrade() {
     );
     let mut data = registry();
     data["candidates"][0]["rank"] = json!(2);
-    rejected(plan(&f.registry(&data.to_string()), &[]), "ambiguous-registry");
+    rejected(
+        plan(&f.registry(&data.to_string()), &[]),
+        "ambiguous-registry",
+    );
 }
 
 #[test]
@@ -150,14 +168,33 @@ fn bound_route_is_preview_only_and_creates_no_output() {
     data["candidates"][0]["emit"] = json!("llvm-ir");
     data["candidates"][1]["emit"] = json!("llvm-ir");
     let path = f.registry(&data.to_string());
-    let source = std::fs::canonicalize(&f.0).unwrap().join("source with spaces.atto");
+    let source = std::fs::canonicalize(&f.0)
+        .unwrap()
+        .join("source with spaces.atto");
     let output = std::fs::canonicalize(&f.0).unwrap().join("guest.ll");
     let run = |profile: &str, backend: &str| {
         Command::new(env!("CARGO_BIN_EXE_attoc"))
-            .arg("plan").arg("--preview-registry").arg(&path)
-            .args(["--target=linux", "--arch=amd64", "--abi=gnu", "--emit=llvm-ir", "--scope=guest", "--gc=allowed", "--profile", profile, "--backend", backend])
-            .arg("--source").arg(&source).arg("--staging-output").arg(&output)
-            .output().unwrap()
+            .arg("plan")
+            .arg("--preview-registry")
+            .arg(&path)
+            .args([
+                "--target=linux",
+                "--arch=amd64",
+                "--abi=gnu",
+                "--emit=llvm-ir",
+                "--scope=guest",
+                "--gc=allowed",
+                "--profile",
+                profile,
+                "--backend",
+                backend,
+            ])
+            .arg("--source")
+            .arg(&source)
+            .arg("--staging-output")
+            .arg(&output)
+            .output()
+            .unwrap()
     };
     let result = run("dev", "llvm");
     assert!(result.status.success(), "{:?}", result);

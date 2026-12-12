@@ -19,7 +19,17 @@ pub enum ChainError {
 }
 
 const BACKENDS: [&str; 11] = [
-    "java", "llvm", "forge", "rust", "cranelift", "js", "wasm", "net", "hdl", "realtime", "atto",
+    "java",
+    "llvm",
+    "forge",
+    "rust",
+    "cranelift",
+    "js",
+    "wasm",
+    "net",
+    "hdl",
+    "realtime",
+    "atto",
 ];
 
 /// Conservative v1 contract: each backend and executable digest occurs once.
@@ -27,13 +37,17 @@ const BACKENDS: [&str; 11] = [
 /// This is structural validation only, not proof that an executable obeys the chain.
 pub fn validate_chain(chain: &[Hop<'_>], driver_digest: &str) -> Result<(), ChainError> {
     fn digest(s: &str) -> bool {
-        s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
     }
     if chain.is_empty() || chain.len() > MAX_HOPS {
         return Err(ChainError::EmptyOrTooLong);
     }
     if !digest(driver_digest)
-        || chain.iter().any(|h| !BACKENDS.contains(&h.backend) || !digest(h.artifact_sha256))
+        || chain
+            .iter()
+            .any(|h| !BACKENDS.contains(&h.backend) || !digest(h.artifact_sha256))
     {
         return Err(ChainError::InvalidIdentity);
     }
@@ -63,15 +77,63 @@ mod tests {
 
     #[test]
     fn rejects_cycles_aliases_and_driver_recursion() {
-        let wasm = Hop { backend: "wasm", artifact_sha256: A };
-        let llvm = Hop { backend: "llvm", artifact_sha256: B };
+        let wasm = Hop {
+            backend: "wasm",
+            artifact_sha256: A,
+        };
+        let llvm = Hop {
+            backend: "llvm",
+            artifact_sha256: B,
+        };
         assert_eq!(validate_chain(&[wasm, llvm], C), Ok(()));
-        assert_eq!(validate_chain(&[wasm, llvm, wasm], C), Err(ChainError::RepeatedArtifact));
-        assert_eq!(validate_chain(&[wasm, Hop { artifact_sha256: A, ..llvm }], C), Err(ChainError::RepeatedArtifact));
-        assert_eq!(validate_chain(&[wasm, Hop { artifact_sha256: B, ..wasm }], C), Err(ChainError::RepeatedBackend));
-        assert_eq!(validate_chain(&[wasm, llvm], B), Err(ChainError::RecursiveDriver));
+        assert_eq!(
+            validate_chain(&[wasm, llvm, wasm], C),
+            Err(ChainError::RepeatedArtifact)
+        );
+        assert_eq!(
+            validate_chain(
+                &[
+                    wasm,
+                    Hop {
+                        artifact_sha256: A,
+                        ..llvm
+                    }
+                ],
+                C
+            ),
+            Err(ChainError::RepeatedArtifact)
+        );
+        assert_eq!(
+            validate_chain(
+                &[
+                    wasm,
+                    Hop {
+                        artifact_sha256: B,
+                        ..wasm
+                    }
+                ],
+                C
+            ),
+            Err(ChainError::RepeatedBackend)
+        );
+        assert_eq!(
+            validate_chain(&[wasm, llvm], B),
+            Err(ChainError::RecursiveDriver)
+        );
         assert_eq!(validate_chain(&[], C), Err(ChainError::EmptyOrTooLong));
-        assert_eq!(validate_chain(&[wasm; MAX_HOPS + 1], C), Err(ChainError::EmptyOrTooLong));
-        assert_eq!(validate_chain(&[Hop { backend: "auto", ..wasm }], C), Err(ChainError::InvalidIdentity));
+        assert_eq!(
+            validate_chain(&[wasm; MAX_HOPS + 1], C),
+            Err(ChainError::EmptyOrTooLong)
+        );
+        assert_eq!(
+            validate_chain(
+                &[Hop {
+                    backend: "auto",
+                    ..wasm
+                }],
+                C
+            ),
+            Err(ChainError::InvalidIdentity)
+        );
     }
 }

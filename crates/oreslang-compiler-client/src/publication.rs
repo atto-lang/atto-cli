@@ -33,7 +33,9 @@ pub struct Publication {
 
 impl Default for Publication {
     fn default() -> Self {
-        Self { state: Mutex::new(State::Pending) }
+        Self {
+            state: Mutex::new(State::Pending),
+        }
     }
 }
 
@@ -66,17 +68,14 @@ impl Publication {
     }
 
     /// Low-level non-authorizing primitive: no byte identity check.
-    pub fn publish(
-        &self,
-        directory: &Path,
-        name: &str,
-        bytes: &[u8],
-    ) -> Result<(), PublishError> {
-        if !valid_name(name) || bytes.is_empty() || bytes.len() > LIMIT || !directory.is_absolute() {
+    pub fn publish(&self, directory: &Path, name: &str, bytes: &[u8]) -> Result<(), PublishError> {
+        if !valid_name(name) || bytes.is_empty() || bytes.len() > LIMIT || !directory.is_absolute()
+        {
             return Err(PublishError::InvalidInput);
         }
         let meta = fs::symlink_metadata(directory).map_err(io_error)?;
-        if !meta.is_dir() || meta.file_type().is_symlink()
+        if !meta.is_dir()
+            || meta.file_type().is_symlink()
             || fs::canonicalize(directory).map_err(io_error)? != directory
         {
             return Err(PublishError::InvalidInput);
@@ -126,14 +125,21 @@ fn io_error(e: io::Error) -> PublishError {
 
 fn valid_name(name: &str) -> bool {
     let mut b = name.bytes();
-    if name.len() > 80 || name.ends_with('.') || !b.next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        || !b.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
+    if name.len() > 80
+        || name.ends_with('.')
+        || !b
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        || !b.all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-')
+        })
     {
         return false;
     }
     let stem = name.split('.').next().unwrap_or("");
     !matches!(stem, "con" | "prn" | "aux" | "nul")
-        && !(stem.len() == 4 && (stem.starts_with("com") || stem.starts_with("lpt"))
+        && !(stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
             && matches!(stem.as_bytes()[3], b'1'..=b'9'))
 }
 
@@ -154,7 +160,12 @@ impl Stage {
                 builder.mode(0o700);
             }
             match builder.create(&directory) {
-                Ok(()) => return Ok(Self { file: directory.join("snapshot"), directory }),
+                Ok(()) => {
+                    return Ok(Self {
+                        file: directory.join("snapshot"),
+                        directory,
+                    })
+                }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(io_error(e)),
             }
@@ -179,22 +190,32 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let base = fs::canonicalize(std::env::temp_dir()).unwrap();
-            let dir = base.join(format!("attoc-native-publication-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            let dir = base.join(format!(
+                "attoc-native-publication-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
             fs::create_dir(&dir).unwrap();
             Self(fs::canonicalize(dir).unwrap())
         }
     }
     impl Drop for Fixture {
-        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
     fn matching_bytes_required_before_publication() {
         let f = Fixture::new();
         let p = Publication::default();
-        assert_eq!(p.publish_matching(&f.0, "guest.o", b"changed", b"original"), Err(PublishError::ByteIdentityMismatch));
+        assert_eq!(
+            p.publish_matching(&f.0, "guest.o", b"changed", b"original"),
+            Err(PublishError::ByteIdentityMismatch)
+        );
         assert_eq!(fs::read_dir(&f.0).unwrap().count(), 0);
-        p.publish_matching(&f.0, "guest.o", b"original", b"original").unwrap();
+        p.publish_matching(&f.0, "guest.o", b"original", b"original")
+            .unwrap();
         assert_eq!(fs::read(f.0.join("guest.o")).unwrap(), b"original");
     }
 
@@ -204,8 +225,14 @@ mod tests {
         let p = Publication::default();
         p.publish(&f.0, "guest.o", b"original").unwrap();
         assert_eq!(p.cancel(), Ok(State::Published));
-        assert_eq!(p.publish(&f.0, "other.o", b"other"), Err(PublishError::AlreadyPublished));
-        assert_eq!(Publication::default().publish(&f.0, "guest.o", b"other"), Err(PublishError::DestinationExists));
+        assert_eq!(
+            p.publish(&f.0, "other.o", b"other"),
+            Err(PublishError::AlreadyPublished)
+        );
+        assert_eq!(
+            Publication::default().publish(&f.0, "guest.o", b"other"),
+            Err(PublishError::DestinationExists)
+        );
         assert_eq!(fs::read(f.0.join("guest.o")).unwrap(), b"original");
         assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
     }
@@ -215,9 +242,24 @@ mod tests {
         let f = Fixture::new();
         let p = Publication::default();
         assert_eq!(p.cancel(), Ok(State::Cancelled));
-        assert_eq!(p.publish(&f.0, "guest.o", b"x"), Err(PublishError::Cancelled));
-        for name in ["../guest.o", "a/b", "a\\b", "a:stream", "con.o", "guest.", "Guest.o", ""] {
-            assert_eq!(Publication::default().publish(&f.0, name, b"x"), Err(PublishError::InvalidInput));
+        assert_eq!(
+            p.publish(&f.0, "guest.o", b"x"),
+            Err(PublishError::Cancelled)
+        );
+        for name in [
+            "../guest.o",
+            "a/b",
+            "a\\b",
+            "a:stream",
+            "con.o",
+            "guest.",
+            "Guest.o",
+            "",
+        ] {
+            assert_eq!(
+                Publication::default().publish(&f.0, name, b"x"),
+                Err(PublishError::InvalidInput)
+            );
         }
         assert_eq!(fs::read_dir(&f.0).unwrap().count(), 0);
     }
@@ -225,13 +267,16 @@ mod tests {
     #[test]
     fn concurrent_distinct_publishers_one_wins() {
         let f = Fixture::new();
-        let (a,b) = std::thread::scope(|s| {
+        let (a, b) = std::thread::scope(|s| {
             let a = s.spawn(|| Publication::default().publish(&f.0, "guest.o", b"a"));
             let b = s.spawn(|| Publication::default().publish(&f.0, "guest.o", b"b"));
             (a.join().unwrap(), b.join().unwrap())
         });
         assert_ne!(a.is_ok(), b.is_ok());
-        assert_eq!(fs::read(f.0.join("guest.o")).unwrap(), if a.is_ok() { b"a" } else { b"b" });
+        assert_eq!(
+            fs::read(f.0.join("guest.o")).unwrap(),
+            if a.is_ok() { b"a" } else { b"b" }
+        );
         assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
     }
 
@@ -239,13 +284,16 @@ mod tests {
     fn shared_transaction_has_only_one_publication() {
         let f = Fixture::new();
         let p = Publication::default();
-        let (a,b) = std::thread::scope(|s| {
+        let (a, b) = std::thread::scope(|s| {
             let a = s.spawn(|| p.publish(&f.0, "first.o", b"a"));
             let b = s.spawn(|| p.publish(&f.0, "second.o", b"b"));
             (a.join().unwrap(), b.join().unwrap())
         });
         assert_ne!(a.is_ok(), b.is_ok());
-        assert_eq!(if a.is_ok() { b } else { a }, Err(PublishError::AlreadyPublished));
+        assert_eq!(
+            if a.is_ok() { b } else { a },
+            Err(PublishError::AlreadyPublished)
+        );
         assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
     }
 
@@ -256,11 +304,20 @@ mod tests {
         let f = Fixture::new();
         fs::write(f.0.join("original"), b"old").unwrap();
         symlink(f.0.join("original"), f.0.join("guest.o")).unwrap();
-        assert_eq!(Publication::default().publish(&f.0, "guest.o", b"new"), Err(PublishError::DestinationExists));
+        assert_eq!(
+            Publication::default().publish(&f.0, "guest.o", b"new"),
+            Err(PublishError::DestinationExists)
+        );
         assert_eq!(fs::read(f.0.join("original")).unwrap(), b"old");
-        assert!(fs::symlink_metadata(f.0.join("guest.o")).unwrap().file_type().is_symlink());
+        assert!(fs::symlink_metadata(f.0.join("guest.o"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
         symlink(&f.0, f.0.join("alias")).unwrap();
-        assert_eq!(Publication::default().publish(&f.0.join("alias"), "other.o", b"new"), Err(PublishError::InvalidInput));
+        assert_eq!(
+            Publication::default().publish(&f.0.join("alias"), "other.o", b"new"),
+            Err(PublishError::InvalidInput)
+        );
     }
 
     #[test]

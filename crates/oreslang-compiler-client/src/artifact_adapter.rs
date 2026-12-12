@@ -43,7 +43,9 @@ pub enum PlanError {
 fn valid(path: &Path) -> bool {
     path.is_absolute()
         && path.to_str().is_some_and(|s| !s.contains('\0'))
-        && !path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+        && !path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
 }
 
 /// Output is a private staging pathname supplied by the caller, never a public destination.
@@ -53,12 +55,20 @@ pub fn artifact_plan(route: Route, source: &Path, output: &Path) -> Result<Plan,
     if !valid(source)
         || !valid(output)
         || source == output
-        || !matches!(source.extension().and_then(|s| s.to_str()), Some("atto" | "ores"))
+        || !matches!(
+            source.extension().and_then(|s| s.to_str()),
+            Some("atto" | "ores")
+        )
     {
         return Err(PlanError::InvalidPath);
     }
     let (backend, kind, extension, transport) = match route {
-        Route::LlvmLinuxAmd64Ir | Route::LlvmLinuxArm64Ir | Route::LlvmLinuxI686Ir | Route::LlvmWasm32Ir | Route::LlvmLinuxArmv7Ir | Route::LlvmThumbv7mIr => ("llvm", "llvm-ir", "ll", Transport::Stdout),
+        Route::LlvmLinuxAmd64Ir
+        | Route::LlvmLinuxArm64Ir
+        | Route::LlvmLinuxI686Ir
+        | Route::LlvmWasm32Ir
+        | Route::LlvmLinuxArmv7Ir
+        | Route::LlvmThumbv7mIr => ("llvm", "llvm-ir", "ll", Transport::Stdout),
         Route::RustWasmStrict => ("rust", "wasm-module", "wasm", Transport::File),
         Route::RustJs => ("rust", "javascript-source", "mjs", Transport::File),
         Route::JsScalar => ("js", "javascript-source", "mjs", Transport::File),
@@ -93,7 +103,12 @@ pub fn artifact_plan(route: Route, source: &Path, output: &Path) -> Result<Plan,
         Route::NetCil => vec!["compile".into(), src, "--out".into(), dst],
         Route::HdlStrictRtl | Route::RealtimeStrictC => vec!["--verify=strict".into(), src, dst],
     };
-    Ok(Plan { backend, artifact_kind: kind, args, transport })
+    Ok(Plan {
+        backend,
+        artifact_kind: kind,
+        args,
+        transport,
+    })
 }
 
 #[cfg(test)]
@@ -105,35 +120,157 @@ mod tests {
         let root = std::env::current_dir().unwrap();
         let src = root.join("source with spaces.atto");
         let cases = [
-            (Route::LlvmLinuxAmd64Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=x86_64-unknown-linux-gnu"),
-            (Route::LlvmLinuxArm64Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=aarch64-unknown-linux-gnu"),
-            (Route::LlvmLinuxI686Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=i686-unknown-linux-gnu"),
-            (Route::LlvmLinuxArmv7Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=armv7-unknown-linux-gnueabihf"),
-            (Route::LlvmThumbv7mIr, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=thumbv7m-none-eabi"),
-            (Route::LlvmWasm32Ir, "a.ll", "llvm", "llvm-ir", Transport::Stdout, "--target=wasm32"),
-            (Route::RustWasmStrict, "a.wasm", "rust", "wasm-module", Transport::File, "--verify=strict"),
-            (Route::RustJs, "a.mjs", "rust", "javascript-source", Transport::File, "--emit=js"),
-            (Route::JsScalar, "a.mjs", "js", "javascript-source", Transport::File, "--atto-scalar-v1"),
-            (Route::ForgeX86Assembly, "a.s", "forge", "x86-64-assembly", Transport::Stdout, "emit-asm"),
-            (Route::CraneliftHostStrictObject, "a.o", "cranelift", "host-object", Transport::Stdout, "emit-object-strict"),
-            (Route::NetCil, "OresGenerated.dll", "net", "cil-library", Transport::File, "compile"),
-            (Route::HdlStrictRtl, "a.sv", "hdl", "systemverilog-source", Transport::File, "--verify=strict"),
-            (Route::RealtimeStrictC, "a.c", "realtime", "c-source", Transport::File, "--verify=strict"),
+            (
+                Route::LlvmLinuxAmd64Ir,
+                "a.ll",
+                "llvm",
+                "llvm-ir",
+                Transport::Stdout,
+                "--target=x86_64-unknown-linux-gnu",
+            ),
+            (
+                Route::LlvmLinuxArm64Ir,
+                "a.ll",
+                "llvm",
+                "llvm-ir",
+                Transport::Stdout,
+                "--target=aarch64-unknown-linux-gnu",
+            ),
+            (
+                Route::LlvmLinuxI686Ir,
+                "a.ll",
+                "llvm",
+                "llvm-ir",
+                Transport::Stdout,
+                "--target=i686-unknown-linux-gnu",
+            ),
+            (
+                Route::LlvmLinuxArmv7Ir,
+                "a.ll",
+                "llvm",
+                "llvm-ir",
+                Transport::Stdout,
+                "--target=armv7-unknown-linux-gnueabihf",
+            ),
+            (
+                Route::LlvmThumbv7mIr,
+                "a.ll",
+                "llvm",
+                "llvm-ir",
+                Transport::Stdout,
+                "--target=thumbv7m-none-eabi",
+            ),
+            (
+                Route::LlvmWasm32Ir,
+                "a.ll",
+                "llvm",
+                "llvm-ir",
+                Transport::Stdout,
+                "--target=wasm32",
+            ),
+            (
+                Route::RustWasmStrict,
+                "a.wasm",
+                "rust",
+                "wasm-module",
+                Transport::File,
+                "--verify=strict",
+            ),
+            (
+                Route::RustJs,
+                "a.mjs",
+                "rust",
+                "javascript-source",
+                Transport::File,
+                "--emit=js",
+            ),
+            (
+                Route::JsScalar,
+                "a.mjs",
+                "js",
+                "javascript-source",
+                Transport::File,
+                "--atto-scalar-v1",
+            ),
+            (
+                Route::ForgeX86Assembly,
+                "a.s",
+                "forge",
+                "x86-64-assembly",
+                Transport::Stdout,
+                "emit-asm",
+            ),
+            (
+                Route::CraneliftHostStrictObject,
+                "a.o",
+                "cranelift",
+                "host-object",
+                Transport::Stdout,
+                "emit-object-strict",
+            ),
+            (
+                Route::NetCil,
+                "OresGenerated.dll",
+                "net",
+                "cil-library",
+                Transport::File,
+                "compile",
+            ),
+            (
+                Route::HdlStrictRtl,
+                "a.sv",
+                "hdl",
+                "systemverilog-source",
+                Transport::File,
+                "--verify=strict",
+            ),
+            (
+                Route::RealtimeStrictC,
+                "a.c",
+                "realtime",
+                "c-source",
+                Transport::File,
+                "--verify=strict",
+            ),
         ];
         for (route, name, backend, kind, transport, first) in cases {
             let out = root.join(name);
             let p = artifact_plan(route, &src, &out).unwrap();
-            assert_eq!((p.backend, p.artifact_kind, p.transport), (backend, kind, transport));
+            assert_eq!(
+                (p.backend, p.artifact_kind, p.transport),
+                (backend, kind, transport)
+            );
             assert_eq!(p.args[0], OsString::from(first));
-            assert_eq!(p.args.iter().filter(|a| a.as_os_str() == src.as_os_str()).count(), 1);
+            assert_eq!(
+                p.args
+                    .iter()
+                    .filter(|a| a.as_os_str() == src.as_os_str())
+                    .count(),
+                1
+            );
             if transport == Transport::Stdout {
                 assert!(!p.args.iter().any(|a| a.as_os_str() == out.as_os_str()));
             }
         }
-        assert_eq!(artifact_plan(Route::NetCil, &src, &root.join("wrong.dll")), Err(PlanError::InvalidOutput));
-        assert_eq!(artifact_plan(Route::RustJs, &src, &root.join("wrong.wasm")), Err(PlanError::InvalidOutput));
-        assert_eq!(artifact_plan(Route::RustJs, Path::new("--flag.atto"), &root.join("a.mjs")), Err(PlanError::InvalidPath));
-        assert_eq!(artifact_plan(Route::RustJs, &src, &root.join("../a.mjs")), Err(PlanError::InvalidPath));
-        assert_eq!(artifact_plan(Route::RustJs, &src, &src), Err(PlanError::InvalidPath));
+        assert_eq!(
+            artifact_plan(Route::NetCil, &src, &root.join("wrong.dll")),
+            Err(PlanError::InvalidOutput)
+        );
+        assert_eq!(
+            artifact_plan(Route::RustJs, &src, &root.join("wrong.wasm")),
+            Err(PlanError::InvalidOutput)
+        );
+        assert_eq!(
+            artifact_plan(Route::RustJs, Path::new("--flag.atto"), &root.join("a.mjs")),
+            Err(PlanError::InvalidPath)
+        );
+        assert_eq!(
+            artifact_plan(Route::RustJs, &src, &root.join("../a.mjs")),
+            Err(PlanError::InvalidPath)
+        );
+        assert_eq!(
+            artifact_plan(Route::RustJs, &src, &src),
+            Err(PlanError::InvalidPath)
+        );
     }
 }
