@@ -26,7 +26,8 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           git rev-parse HEAD^{tree}
-          test "$(git hash-object crates/oreslang-cli/src/workspace_plan/planner.rs)" = 'd942f3a312128d390e44bf4c2ff4be069833bab1'
+          # Upstream planner blob d942f3a312128d390e44bf4c2ff4be069833bab1, rustfmt-only adaptation.
+          test "$(git hash-object crates/oreslang-cli/src/workspace_plan/planner.rs)" = 'dca6a3aa07926949c7e80b7bcde93843a9c0ce17'
           rustc --version
           cargo --version
           node --version
