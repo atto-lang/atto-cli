@@ -198,6 +198,24 @@ fn read_input(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 fn convert(document: &[u8], identity: &[u8]) -> Result<Vec<u8>, &'static str> {
+    // A serde struct may accept a positional sequence. Enforce JSON object
+    // shapes explicitly, then decode the original bytes (not this Value) so
+    // the strict typed parser still rejects duplicate keys.
+    let shape: serde_json::Value =
+        serde_json::from_slice(document).map_err(|_| "invalid schema JSON")?;
+    if !shape.is_object()
+        || !shape
+            .get("properties")
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(|properties| properties.values().all(serde_json::Value::is_object))
+    {
+        return Err("invalid schema object shape");
+    }
+    let shape: serde_json::Value =
+        serde_json::from_slice(identity).map_err(|_| "invalid identity JSON")?;
+    if !shape.is_object() {
+        return Err("invalid identity object shape");
+    }
     let document = serde_json::from_slice(document).map_err(|_| "invalid schema JSON or shape")?;
     let identity = serde_json::from_slice(identity).map_err(|_| "invalid identity JSON or shape")?;
     serde_json::to_vec(&import(document, identity)?).map_err(|_| "cannot serialize Schema IR")
