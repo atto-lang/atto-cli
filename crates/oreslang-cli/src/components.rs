@@ -260,6 +260,34 @@ impl Catalog {
         return Ok(());
     }
 
+    /// Check selected release-pinned executables without downloading or installing.
+    /// An empty selection requires every catalog entry to be present and verified.
+    pub fn verify(&self, components: &[Component]) -> io::Result<()> {
+        let root = cache_root()?;
+        let selected: Vec<_> = if components.is_empty() {
+            self.components
+                .iter()
+                .map(|package| package.component)
+                .collect()
+        } else {
+            components.to_vec()
+        };
+        for component in selected {
+            let package = self.get(component).ok_or_else(|| {
+                invalid(format!(
+                    "{} is unavailable in the selected toolchain",
+                    component.name()
+                ))
+            })?;
+            verify_installed(package, &root)?;
+            if let Some(backend) = package.compiler {
+                let dependency = self.get(backend).expect("validated compiler dependency");
+                verify_installed(dependency, &root)?;
+            }
+        }
+        return Ok(());
+    }
+
     pub fn import(&self, component: Component, archive: &Path) -> io::Result<()> {
         let package = self.get(component).ok_or_else(|| {
             invalid(format!(
@@ -583,6 +611,24 @@ fn verify_zed_metadata(metadata: impl Read, name: &str, package: &Package) -> io
     {
         return Err(invalid(
             "Zed artifact metadata differs from the pinned component",
+        ));
+    }
+    return Ok(());
+}
+
+fn verify_installed(package: &Package, root: &Path) -> io::Result<()> {
+    let executable = root
+        .join(package.component.name())
+        .join(&package.executable.sha256)
+        .join(package.component.binary());
+    if !verify_cached(&executable, &package.executable)? {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "{} {} is missing from the offline cache",
+                package.component.binary(),
+                package.version
+            ),
         ));
     }
     return Ok(());
