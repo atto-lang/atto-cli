@@ -390,8 +390,14 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
         ("exit 2", 2),
         ("exit 127", 2),
         ("kill -TERM $$", 2),
-        ("for source in \"$@\"; do :; done\nprintf '%s:1:1: warning: incomplete\\n' \"$source\"\nexit 1", 2),
-        ("for source in \"$@\"; do :; done\nprintf '%s:1:1: error: rejected\\n' \"$source\"\nexit 1", 1),
+        (
+            "for source in \"$@\"; do :; done\nprintf '%s:1:1: warning: incomplete\\n' \"$source\"\nexit 1",
+            2,
+        ),
+        (
+            "for source in \"$@\"; do :; done\nprintf '%s:1:1: error: rejected\\n' \"$source\"\nexit 1",
+            1,
+        ),
     ] {
         let compiler = fake_compiler(&dir, body);
         let output = Command::new(env!("CARGO_BIN_EXE_atto"))
