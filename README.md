@@ -100,6 +100,22 @@ full compile/test workflow remains pending backend support.
 
 The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`, a sibling binary, or PATH. Both commands support the local web console (`serve`) in their respective installed extensions. No web or SQLite dependencies are linked into guest programs.
 
+### Deployment planning extension
+
+`atto deploy plan INPUT.json` delegates to `atto-topology upgrade-plan` from
+[Atto Deploy Stack](https://github.com/atto-lang/atto-deploy-stack.rs/pull/38).
+Install a build with that planner, or set `ATTO_TOPOLOGY_CLI` to its executable.
+It emits advisory JSON from a supplied supervisor snapshot, including the
+child roots affected by the restart policy.
+
+`atto deploy plan --live INPUT.json` reads the exact target and candidate
+descriptor from the input file. The topology extension fetches current
+supervisor inventory through the read-only planning API. Set
+`ATTO_CONTROL_URL` and `ATTO_CONTROL_TOKEN` for that mode, and use an extension
+build with `upgrade-plan-live` support.
+
+### Debugger extension
+
 The same dispatcher supports `atto debugger` via the separately installed
 `atto-debugger` binary (explicit `ATTO_DEBUGGER_CLI`, sibling, then PATH).
 For example `atto debugger summarize < capture.tsv`. Debugger arguments are
