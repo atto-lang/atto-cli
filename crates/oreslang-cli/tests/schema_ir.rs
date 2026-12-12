@@ -130,7 +130,10 @@ fn export_preserves_identity_and_refuses_lossy_profiles() {
     let output = export(&input.stdout);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(envelope["identity"], serde_json::from_str::<Value>(IDENTITY).unwrap());
+    assert_eq!(
+        envelope["identity"],
+        serde_json::from_str::<Value>(IDENTITY).unwrap()
+    );
     let again = invoke(
         &dir,
         &envelope["document"].to_string(),
@@ -138,8 +141,14 @@ fn export_preserves_identity_and_refuses_lossy_profiles() {
     );
     assert_eq!(again.stdout, input.stdout);
     let mut reordered = ir.clone();
-    reordered["objects"][0]["fields"].as_array_mut().unwrap().reverse();
-    assert_eq!(export(reordered.to_string().as_bytes()).stdout, output.stdout);
+    reordered["objects"][0]["fields"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    assert_eq!(
+        export(reordered.to_string().as_bytes()).stdout,
+        output.stdout
+    );
 
     let mut cases = Vec::new();
     let mut unsupported = ir.clone();
@@ -155,7 +164,10 @@ fn export_preserves_identity_and_refuses_lossy_profiles() {
     duplicate["objects"][0]["fields"][1]["name"] = json!("email");
     cases.push(duplicate);
     let mut multi = ir.clone();
-    multi["objects"].as_array_mut().unwrap().push(ir["objects"][0].clone());
+    multi["objects"]
+        .as_array_mut()
+        .unwrap()
+        .push(ir["objects"][0].clone());
     cases.push(multi);
     let mut unknown = ir.clone();
     unknown["objects"][0]["fields"][0]["constraint"] = json!("unknown");
@@ -165,10 +177,9 @@ fn export_preserves_identity_and_refuses_lossy_profiles() {
         assert_eq!(out.status.code(), Some(2), "{out:?}");
         assert!(out.stdout.is_empty());
     }
-    let duplicate = String::from_utf8(input.stdout).unwrap().replace(
-        r#""nullable":false"#,
-        r#""nullable":false,"nullable":true"#,
-    );
+    let duplicate = String::from_utf8(input.stdout)
+        .unwrap()
+        .replace(r#""nullable":false"#, r#""nullable":false,"nullable":true"#);
     let out = export(duplicate.as_bytes());
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());

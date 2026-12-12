@@ -323,8 +323,8 @@ fn export(input: &[u8]) -> Result<Vec<u8>, &'static str> {
 pub fn run_export(document: &Path) -> ExitCode {
     let result = (|| -> io::Result<()> {
         let input = read_input(document)?;
-        let output =
-            export(&input).map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+        let output = export(&input)
+            .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
         let mut stdout = io::stdout().lock();
         stdout.write_all(&output)?;
         stdout.write_all(b"\n")?;
