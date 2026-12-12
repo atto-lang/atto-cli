@@ -32,6 +32,8 @@ function qualifiedNegative(native, cli, positiveControlsPassed) {
 function typeWitness(backend, text) {
   if (backend === "rs" || backend === "llvm")
     return /(?:^|\n|: )E_TYPE: return value has type bool but expected int(?:\s|$)/.test(text);
+  if (backend === "java")
+    return /(?:^|: )\[module: __root__\] return value has type BOOL but expected INT\s*$/.test(text);
   if (backend === "js")
     return text.trim() === "error: program IR: boolean value cannot be used as non-bool";
   return false;
@@ -64,7 +66,24 @@ function finiteAdmissionModel() {
       check(unchanged||value==="FAILED");
     }
   check(aggregate([],true)!=="PASSED");
-  return {cases,assertions};
+  // Mutants are deliberately incorrect implementations of the admission rules.
+  const mutants=[
+    ["ignore_witness", (n,c,neg,control,witness)=>combine(n,c,neg,control,true)],
+    ["ignore_scalar_control", (n,c,neg,control,witness)=>combine(n,c,neg,true,witness)],
+    ["ignore_launcher", (n,c,neg,control,witness)=>combine(n,"PASSED",neg,control,witness)],
+    ["ignore_native", (n,c,neg,control,witness)=>combine("PASSED",c,neg,control,witness)]
+  ];
+  const detected={};
+  for(const [name,mutant] of mutants){
+    let disagreements=0;
+    for(const n of states)for(const c of states)
+      for(const neg of [false,true])for(const control of [false,true])for(const witness of [false,true]){
+        const shouldPass=n==="PASSED"&&c==="PASSED"&&(!neg||(control&&witness));
+        if((mutant(n,c,neg,control,witness)==="PASSED")!==shouldPass)disagreements++;
+      }
+    check(disagreements>0);detected[name]=disagreements;
+  }
+  return {cases,assertions,mutants:detected};
 }
 function selfTest() {
   const r=(status,ok,diagnostics=[],version=1)=>({status,stdout:JSON.stringify({version,ok,diagnostics})});
@@ -95,6 +114,9 @@ function selfTest() {
     ["llvm","E_TYPE: return value has type bool but expected int",true],
     ["js","error: program IR: boolean value cannot be used as non-bool",true],
     ["java","E_TYPE: return value has type bool but expected int",false],
+    ["java","invalid.atto:1:1: error: [module: __root__] return value has type BOOL but expected INT",true],
+    ["java","[module: __root__] return value has type BOOL but expected INT",true],
+    ["java","[module: Other] return value has type BOOL but expected INT",false],
     ["rs","usage: compiler --check",false],["rs","E_UNSUPPORTED: return type",false],
     ["js","error: program v2: unsupported declaration",false]
   ];
