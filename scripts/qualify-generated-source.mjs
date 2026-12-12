@@ -37,8 +37,8 @@ function typeWitness(backend, text) {
   return false;
 }
 function combine(native, cli, negative, scalarControl, witness) {
-  if (negative && (!scalarControl || !witness)) return "NOT_EXECUTED";
   if (native === "FAILED" || cli === "FAILED") return "FAILED";
+  if (negative && (!scalarControl || !witness)) return "NOT_EXECUTED";
   if (native === "PASSED" && cli === "PASSED") return "PASSED";
   return "NOT_EXECUTED";
 }
@@ -54,7 +54,8 @@ function finiteAdmissionModel() {
     for(const negative of [false,true])for(const control of [false,true])for(const witness of [false,true]){
       const value=combine(native,cli,negative,control,witness);cases++;
       check((value==="PASSED")===(native==="PASSED"&&cli==="PASSED"&&(!negative||(control&&witness))));
-      check(!(negative&&(!control||!witness))||value==="NOT_EXECUTED");
+      check(!(negative&&(!control||!witness))||value!=="PASSED");
+      check(!(native==="FAILED"||cli==="FAILED")||value==="FAILED");
     }
   for(const a of states)for(const b of states)for(const c of states)for(const d of states)for(const e of states)
     for(const unchanged of [false,true]){
@@ -89,7 +90,16 @@ function selfTest() {
     ["PASSED","PASSED",false,"NOT_EXECUTED"],["PASSED","PASSED",true,"PASSED"],
     ["FAILED","PASSED",true,"FAILED"],["PASSED","NOT_EXECUTED",true,"NOT_EXECUTED"]
   ])if(qualifiedNegative(native,cli,positive)!==expected)throw Error("negative admission regression");
-  return {cases:cases.length+directCases.length+4,finite:finiteAdmissionModel(),scope:"host classifier only; no guest execution"};
+  const witnesses=[
+    ["rs","1:30: E_TYPE: return value has type bool but expected int",true],
+    ["llvm","E_TYPE: return value has type bool but expected int",true],
+    ["js","error: program IR: boolean value cannot be used as non-bool",true],
+    ["java","E_TYPE: return value has type bool but expected int",false],
+    ["rs","usage: compiler --check",false],["rs","E_UNSUPPORTED: return type",false],
+    ["js","error: program v2: unsupported declaration",false]
+  ];
+  for(const [backend,message,expected] of witnesses)if(typeWitness(backend,message)!==expected)throw Error("semantic witness regression");
+  return {cases:cases.length+directCases.length+4+witnesses.length,finite:finiteAdmissionModel(),scope:"host classifier only; no guest execution"};
 }
 const BACKENDS=["java","llvm","net","forge","cranelift","rs","js","hdl"];
 const sha=b=>createHash("sha256").update(b).digest("hex");
@@ -153,8 +163,8 @@ function main(args){
         const result=run(["check","--format=json","--compiler",compiler,f.file],root);
         const native=directVerdict(direct,f.negative), cli=checkVerdict(result,f.negative);
         let diagnostics=[];
-        try{diagnostics=JSON.parse(result.stdout).diagnostics.map(d=>({code:d.code,message:String(d.message).slice(0,512)}));}catch{}
-        const witness=!f.negative||(typeWitness(backend,direct.stderr||"")&&diagnostics.some(d=>typeWitness(backend,d.message)));
+        try{diagnostics=JSON.parse(result.stdout).diagnostics.map(d=>({code:d.code,severity:d.severity,message:String(d.message).slice(0,512)}));}catch{}
+        const witness=!f.negative||(typeWitness(backend,direct.stderr||"")&&diagnostics.some(d=>d.severity==="error"&&typeWitness(backend,d.message)));
         const status=combine(native,cli,f.negative,scalarControl,witness);
         if(f.id==="scalar")scalarControl=status==="PASSED";
         return {fixture:f.id,source_sha256:f.hash,status,native_check:native,launcher_check:cli,
