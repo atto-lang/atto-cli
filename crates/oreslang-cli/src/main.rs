@@ -32,6 +32,8 @@ enum Command {
     Build(coverage_build::BuildArgs),
     /// Execute native AttoLang test suites with race or fuzz orchestration.
     Test(TestArgs),
+    /// Preview an Atto Theater actor upgrade.
+    Deploy(DeployArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
     Coverage(CoverageArgs),
     /// Query compiler-native static and runtime semantic indexes.
@@ -443,6 +445,23 @@ struct TestArgs {
     args: Vec<OsString>,
 }
 
+#[derive(Debug, Args)]
+struct DeployArgs {
+    #[command(subcommand)]
+    command: DeployCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum DeployCommand {
+    /// Report restart scope and compatibility for an actor upgrade.
+    Plan {
+        /// Fetch current supervisor inventory from the control plane.
+        #[arg(long)]
+        live: bool,
+        input: PathBuf,
+    },
+}
+
 /// The coverage extension owns its parser. Forward native OS arguments verbatim,
 /// including an empty argument list for the canonical project workflow.
 #[derive(Debug, Args)]
@@ -513,9 +532,11 @@ fn main() -> ExitCode {
         Command::Run(args) => run(args),
         Command::Build(args) => coverage_build::run(args),
         Command::Test(args) => test(args),
+        Command::Deploy(args) => deploy(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
-            args,
+            args.args,
+            "index",
             "index",
             "ATTO_INDEX_CLI",
             "ATTO_INDEX_DISPATCH_ACTIVE",
@@ -661,9 +682,26 @@ fn test(args: TestArgs) -> ExitCode {
     ExitCode::from(2)
 }
 
+fn deploy(args: DeployArgs) -> ExitCode {
+    let DeployCommand::Plan { live, input } = args.command;
+    let action = if live {
+        "upgrade-plan-live"
+    } else {
+        "upgrade-plan"
+    };
+    extension(
+        vec![OsString::from(action), input.into_os_string()],
+        "deploy plan",
+        "topology",
+        "ATTO_TOPOLOGY_CLI",
+        "ATTO_TOPOLOGY_DISPATCH_ACTIVE",
+    )
+}
+
 fn debugger(args: CoverageArgs) -> ExitCode {
     extension(
-        args,
+        args.args,
+        "debugger",
         "debugger",
         "ATTO_DEBUGGER_CLI",
         "ATTO_DEBUGGER_DISPATCH_ACTIVE",
@@ -672,25 +710,32 @@ fn debugger(args: CoverageArgs) -> ExitCode {
 
 fn coverage(args: CoverageArgs) -> ExitCode {
     extension(
-        args,
+        args.args,
+        "coverage",
         "coverage",
         "ATTO_COVERAGE_CLI",
         "ATTO_COVERAGE_DISPATCH_ACTIVE",
     )
 }
 
-fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &str) -> ExitCode {
+fn extension(
+    args: Vec<OsString>,
+    command_name: &str,
+    tool: &str,
+    override_env: &str,
+    active_env: &str,
+) -> ExitCode {
     // Separate executable, not a shell or sourced project script. Keep its
     // command parser authoritative and preserve stdio (including MCP).
     if std::env::var_os(active_env).is_some() {
-        eprintln!("atto {tool}: recursive extension dispatch refused");
+        eprintln!("atto {command_name}: recursive extension dispatch refused");
         return ExitCode::from(2);
     }
     let configured = std::env::var_os(override_env);
     let mut candidates = Vec::<OsString>::new();
     if let Some(path) = configured.as_ref() {
         if path.is_empty() {
-            eprintln!("atto {tool}: {override_env} must not be empty");
+            eprintln!("atto {command_name}: {override_env} must not be empty");
             return ExitCode::from(2);
         }
         candidates.push(path.clone());
@@ -705,7 +750,7 @@ fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &st
     }
     for executable in candidates {
         let mut command = std::process::Command::new(&executable);
-        command.args(&args.args).env(active_env, "1");
+        command.args(&args).env(active_env, "1");
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
@@ -715,12 +760,12 @@ fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &st
                 continue
             }
             Err(error) => {
-                eprintln!("atto {tool}: cannot launch {tool} extension: {error}");
+                eprintln!("atto {command_name}: cannot launch {tool} extension: {error}");
                 return ExitCode::from(2);
             }
         }
     }
-    eprintln!("atto {tool}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
+    eprintln!("atto {command_name}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
 }
 
