@@ -39,6 +39,8 @@ enum Command {
     Test(TestArgs),
     /// Scaffold AttoLang source files.
     Gen(ExtensionArgs),
+    /// Preview an Atto Theater actor upgrade.
+    Deploy(DeployArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
     Coverage(ExtensionArgs),
     /// Query compiler-native static and runtime semantic indexes.
@@ -53,6 +55,23 @@ enum Command {
     Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
+}
+
+#[derive(Debug, Args)]
+struct DeployArgs {
+    #[command(subcommand)]
+    command: DeployCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum DeployCommand {
+    /// Report restart scope and compatibility for an actor upgrade.
+    Plan {
+        /// Fetch current supervisor inventory from the control plane.
+        #[arg(long)]
+        live: bool,
+        input: PathBuf,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -201,6 +220,7 @@ fn main() -> ExitCode {
         }
         Command::Test(args) => test(args),
         Command::Gen(args) => gen(args),
+        Command::Deploy(args) => deploy(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
             args,
@@ -403,6 +423,23 @@ fn set_test_runner(child: &mut std::process::Command) {
     }
 }
 
+fn deploy(args: DeployArgs) -> ExitCode {
+    let DeployCommand::Plan { live, input } = args.command;
+    let action = if live {
+        "upgrade-plan-live"
+    } else {
+        "upgrade-plan"
+    };
+    local_extension(
+        vec![OsString::from(action), input.into_os_string()],
+        "deploy plan",
+        "topology",
+        &format!("atto-topology{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_TOPOLOGY_CLI",
+        "ATTO_TOPOLOGY_DISPATCH_ACTIVE",
+    )
+}
+
 fn gen(args: ExtensionArgs) -> ExitCode {
     extension(
         args,
@@ -454,15 +491,40 @@ fn extension(
             return status;
         }
     }
+    local_extension(
+        args.args,
+        tool,
+        tool,
+        &component.binary(),
+        override_env,
+        active_env,
+    )
+}
+
+fn local_extension(
+    args: Vec<OsString>,
+    command_name: &str,
+    tool: &str,
+    binary: &str,
+    override_env: &str,
+    active_env: &str,
+) -> ExitCode {
+    // Separate executable, not a shell or sourced project script. Keep its
+    // command parser authoritative and preserve stdio (including MCP).
+    if std::env::var_os(active_env).is_some() {
+        eprintln!("atto {command_name}: recursive extension dispatch refused");
+        return ExitCode::from(2);
+    }
+    let configured = std::env::var_os(override_env);
     let mut candidates = Vec::<OsString>::new();
     if let Some(path) = configured.as_ref() {
         if path.is_empty() {
-            eprintln!("atto {tool}: {override_env} must not be empty");
+            eprintln!("atto {command_name}: {override_env} must not be empty");
             return ExitCode::from(2);
         }
         candidates.push(path.clone());
     } else {
-        let name = component.binary();
+        let name = binary.to_owned();
         if let Ok(current) = std::env::current_exe() {
             if let Some(dir) = current.parent() {
                 candidates.push(dir.join(&name).into_os_string());
@@ -472,7 +534,7 @@ fn extension(
     }
     for executable in candidates {
         let mut command = std::process::Command::new(&executable);
-        command.args(&args.args).env(active_env, "1");
+        command.args(&args).env(active_env, "1");
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
@@ -482,12 +544,12 @@ fn extension(
                 continue
             }
             Err(error) => {
-                eprintln!("atto {tool}: cannot launch {tool} extension: {error}");
+                eprintln!("atto {command_name}: cannot launch {tool} extension: {error}");
                 return ExitCode::from(2);
             }
         }
     }
-    eprintln!("atto {tool}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
+    eprintln!("atto {command_name}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
 }
 
