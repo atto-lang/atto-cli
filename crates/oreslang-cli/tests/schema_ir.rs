@@ -4,7 +4,8 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 
 const DOCUMENT: &str = r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"properties":{"email":{"type":"string"},"name":{"type":["null","string"]},"active":{"type":"boolean"}},"required":["email","name"]}"#;
-const IDENTITY: &str = r#"{"id":"user_v1","name":"user","fields":{"email":"f1","name":"f2","active":"f3"}}"#;
+const IDENTITY: &str =
+    r#"{"id":"user_v1","name":"user","fields":{"email":"f1","name":"f2","active":"f3"}}"#;
 
 fn invoke(dir: &TempDir, document: &str, identity: &str) -> Output {
     let schema = dir.path().join("schema.json");
@@ -49,17 +50,56 @@ fn rejects_unsupported_or_ambiguous_schema_without_partial_output() {
     let dir = tempfile::tempdir().unwrap();
     for (doc, identity) in [
         (DOCUMENT.replace("false", "true"), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""type":"string""#, r#""type":"integer""#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""type":"string""#, r#""type":"string","minLength":1"#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""type":"string""#, r#""$ref":"https://example.invalid/schema""#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""email","name""#, r#""email","email""#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""email","name""#, r#""email","unknown""#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""type":"string""#, r#""type":"string","type":"boolean""#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#""email":{"type":"string"}"#, r#""email":{"type":"string"},"\u0065mail":{"type":"boolean"}"#), IDENTITY.to_owned()),
-        (DOCUMENT.replace(r#"{"type":"string"}"#, r#"["string"]"#), IDENTITY.to_owned()),
-        (DOCUMENT.to_owned(), IDENTITY.replace(r#""name":"f2""#, r#""name":"f1""#)),
-        (DOCUMENT.to_owned(), IDENTITY.replace(r#","active":"f3""#, "")),
-        (DOCUMENT.to_owned(), IDENTITY.replace(r#""email":"f1""#, r#""email":"f1","email":"f2""#)),
+        (
+            DOCUMENT.replace(r#""type":"string""#, r#""type":"integer""#),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(r#""type":"string""#, r#""type":"string","minLength":1"#),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(
+                r#""type":"string""#,
+                r#""$ref":"https://example.invalid/schema""#,
+            ),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(r#""email","name""#, r#""email","email""#),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(r#""email","name""#, r#""email","unknown""#),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(r#""type":"string""#, r#""type":"string","type":"boolean""#),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(
+                r#""email":{"type":"string"}"#,
+                r#""email":{"type":"string"},"\u0065mail":{"type":"boolean"}"#,
+            ),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.replace(r#"{"type":"string"}"#, r#"["string"]"#),
+            IDENTITY.to_owned(),
+        ),
+        (
+            DOCUMENT.to_owned(),
+            IDENTITY.replace(r#""name":"f2""#, r#""name":"f1""#),
+        ),
+        (
+            DOCUMENT.to_owned(),
+            IDENTITY.replace(r#","active":"f3""#, ""),
+        ),
+        (
+            DOCUMENT.to_owned(),
+            IDENTITY.replace(r#""email":"f1""#, r#""email":"f1","email":"f2""#),
+        ),
         (DOCUMENT.to_owned(), IDENTITY.replace("user_v1", "User-V1")),
         ("[]".to_owned(), IDENTITY.to_owned()),
         (" ".repeat(1024 * 1024 + 1), IDENTITY.to_owned()),

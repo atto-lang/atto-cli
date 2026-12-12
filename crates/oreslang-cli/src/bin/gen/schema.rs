@@ -217,7 +217,8 @@ fn convert(document: &[u8], identity: &[u8]) -> Result<Vec<u8>, &'static str> {
         return Err("invalid identity object shape");
     }
     let document = serde_json::from_slice(document).map_err(|_| "invalid schema JSON or shape")?;
-    let identity = serde_json::from_slice(identity).map_err(|_| "invalid identity JSON or shape")?;
+    let identity =
+        serde_json::from_slice(identity).map_err(|_| "invalid identity JSON or shape")?;
     serde_json::to_vec(&import(document, identity)?).map_err(|_| "cannot serialize Schema IR")
 }
 
