@@ -1,4 +1,5 @@
 mod borrow_check;
+mod coverage_build;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_compiler_client::{CompilerClient, CompilerCommand};
@@ -27,10 +28,18 @@ enum Command {
     BorrowCheck(borrow_check::BorrowCheckArgs),
     /// Execute an AttoLang program with explicit host-I/O permissions.
     Run(RunArgs),
+    /// Compile the supported function-coverage Wasm profile (experimental).
+    Build(coverage_build::BuildArgs),
     /// Execute native AttoLang test suites with race or fuzz orchestration.
     Test(TestArgs),
     /// Attach a live debugger to running AttoLang runtimes (delegates to atto-debug).
     Debug(DebugArgs),
+    /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
+    Coverage(CoverageArgs),
+    /// Query compiler-native static and runtime semantic indexes.
+    Index(CoverageArgs),
+    /// Inspect offline diagnostic captures using the separately installed debugger.
+    Debugger(CoverageArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -374,6 +383,20 @@ fn validate_compiler_arg(raw: &str) -> Result<OsString, String> {
     if forbidden {
         return Err("permission, isolate, and build-profile policy flags must use first-class CLI options, not --compiler-arg".into());
     }
+    // Scheduler policy must not bypass typed admission via raw backend
+    // prefix arguments while the flags-2-env migration is pending.
+    let scheduler_policy = raw.starts_with("--scheduler-")
+        || raw == "--clock-mode"
+        || raw.starts_with("--clock-mode=")
+        || raw == "--time-scale"
+        || raw.starts_with("--time-scale=")
+        || raw == "--deadline-miss"
+        || raw.starts_with("--deadline-miss=");
+    if scheduler_policy {
+        return Err(
+            "scheduler policy flags must use first-class CLI options, not --compiler-arg".into(),
+        );
+    }
     Ok(OsString::from(raw))
 }
 
@@ -419,6 +442,14 @@ struct RunArgs {
 #[derive(Debug, Args)]
 struct TestArgs {
     #[arg(required = true, num_args = 1.., trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<OsString>,
+}
+
+/// The coverage extension owns its parser. Forward native OS arguments verbatim,
+/// including an empty argument list for the canonical project workflow.
+#[derive(Debug, Args)]
+struct CoverageArgs {
+    #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true)]
     args: Vec<OsString>,
 }
 
@@ -479,12 +510,29 @@ fn parse_cli() -> Cli {
 }
 
 fn main() -> ExitCode {
+    // The debugger owns its options, including --help, --version and literal --.
+    // Bypass clap only for this exact subcommand in the first argument position.
+    let mut raw = std::env::args_os().skip(1);
+    if raw.next().as_deref() == Some(std::ffi::OsStr::new("debugger")) {
+        return debugger(CoverageArgs {
+            args: raw.collect(),
+        });
+    }
     match parse_cli().command {
         Command::Check(args) => check(args),
         Command::BorrowCheck(args) => borrow_check::run(args),
         Command::Run(args) => run(args),
+        Command::Build(args) => coverage_build::run(args),
         Command::Test(args) => test(args),
         Command::Debug(args) => debug(args),
+        Command::Coverage(args) => coverage(args),
+        Command::Index(args) => extension(
+            args,
+            "index",
+            "ATTO_INDEX_CLI",
+            "ATTO_INDEX_DISPATCH_ACTIVE",
+        ),
+        Command::Debugger(args) => debugger(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Version => version(),
@@ -622,6 +670,69 @@ fn test(args: TestArgs) -> ExitCode {
         }
     }
     eprintln!("atto test: no atto-test or oreslang-test executable found on PATH; install atto-test or set ATTO_TEST_CLI");
+    ExitCode::from(2)
+}
+
+fn debugger(args: CoverageArgs) -> ExitCode {
+    extension(
+        args,
+        "debugger",
+        "ATTO_DEBUGGER_CLI",
+        "ATTO_DEBUGGER_DISPATCH_ACTIVE",
+    )
+}
+
+fn coverage(args: CoverageArgs) -> ExitCode {
+    extension(
+        args,
+        "coverage",
+        "ATTO_COVERAGE_CLI",
+        "ATTO_COVERAGE_DISPATCH_ACTIVE",
+    )
+}
+
+fn extension(args: CoverageArgs, tool: &str, override_env: &str, active_env: &str) -> ExitCode {
+    // Separate executable, not a shell or sourced project script. Keep its
+    // command parser authoritative and preserve stdio (including MCP).
+    if std::env::var_os(active_env).is_some() {
+        eprintln!("atto {tool}: recursive extension dispatch refused");
+        return ExitCode::from(2);
+    }
+    let configured = std::env::var_os(override_env);
+    let mut candidates = Vec::<OsString>::new();
+    if let Some(path) = configured.as_ref() {
+        if path.is_empty() {
+            eprintln!("atto {tool}: {override_env} must not be empty");
+            return ExitCode::from(2);
+        }
+        candidates.push(path.clone());
+    } else {
+        let name = format!("atto-{tool}{}", std::env::consts::EXE_SUFFIX);
+        if let Ok(current) = std::env::current_exe() {
+            if let Some(dir) = current.parent() {
+                candidates.push(dir.join(&name).into_os_string());
+            }
+        }
+        candidates.push(name.into());
+    }
+    for executable in candidates {
+        let mut command = std::process::Command::new(&executable);
+        command.args(&args.args).env(active_env, "1");
+        match command.status() {
+            Ok(status) if status.success() => return ExitCode::SUCCESS,
+            Ok(status) => {
+                return ExitCode::from(status.code().unwrap_or(2).clamp(1, u8::MAX as i32) as u8);
+            }
+            Err(error) if configured.is_none() && error.kind() == std::io::ErrorKind::NotFound => {
+                continue
+            }
+            Err(error) => {
+                eprintln!("atto {tool}: cannot launch {tool} extension: {error}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    eprintln!("atto {tool}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
 }
 
@@ -772,6 +883,36 @@ mod tests {
             }
         }
         assert_eq!(checked, 3 * 19, "all permission flags must be audited");
+    }
+
+    #[test]
+    fn scheduler_policy_cannot_bypass_typed_admission_via_raw_prefix() {
+        for raw in [
+            "--scheduler-mode=3",
+            "--scheduler-mode",
+            "--scheduler-threads=8",
+            "--scheduler-quantum=1",
+            "--scheduler-queue-bound=1",
+            "--scheduler-seed=0",
+            "--scheduler-backlog=catch-up",
+            "--scheduler-max-catch-up=2",
+            "--clock-mode",
+            "--clock-mode=virtual",
+            "--time-scale",
+            "--time-scale=2/1",
+            "--deadline-miss",
+            "--deadline-miss=panic",
+        ] {
+            assert!(validate_compiler_arg(raw).is_err(), "must reject {raw}");
+        }
+        assert!(validate_compiler_arg("--internal").is_ok());
+        assert!(Cli::try_parse_from([
+            "atto",
+            "run",
+            "--compiler-arg=--scheduler-mode=3",
+            "demo.atto"
+        ])
+        .is_err());
     }
 
     #[test]
