@@ -379,3 +379,49 @@ fn build_profile_selectors_are_mutually_exclusive() {
     );
     fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn check_distinguishes_backend_failures_from_source_rejection() {
+    let dir = temp_dir();
+    let source = dir.join("demo.atto");
+    fs::write(&source, "pub fnc main(): int { return 42; }\n").unwrap();
+
+    for (body, expected) in [
+        ("exit 2", 2),
+        ("exit 127", 2),
+        ("kill -TERM $$", 2),
+        ("for source in \"$@\"; do :; done\nprintf '%s:1:1: warning: incomplete\\n' \"$source\"\nexit 1", 2),
+        ("for source in \"$@\"; do :; done\nprintf '%s:1:1: error: rejected\\n' \"$source\"\nexit 1", 1),
+    ] {
+        let compiler = fake_compiler(&dir, body);
+        let output = Command::new(env!("CARGO_BIN_EXE_atto"))
+            .args(["check", "--format=json", "--compiler"])
+            .arg(&compiler)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected), "{body}: {output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["ok"], false);
+        assert_eq!(
+            report["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|diagnostic| diagnostic["code"] == "ATTO-E-BACKEND-NO-VERDICT"),
+            expected == 2
+        );
+    }
+
+    let output = Command::new(env!("CARGO_BIN_EXE_atto"))
+        .args(["check", "--format=json", "--compiler"])
+        .arg(dir.join("nonexistent-compiler"))
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], false);
+    assert_eq!(report["diagnostics"][0]["code"], "ATTO-E-BACKEND-NO-VERDICT");
+    fs::remove_dir_all(dir).ok();
+}
