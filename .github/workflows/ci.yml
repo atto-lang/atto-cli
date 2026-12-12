@@ -32,6 +32,10 @@ jobs:
         with:
           toolchain: 1.78.0
           components: rustfmt
+      - name: Generated-source qualification classifier self-test (host only)
+        run: |
+          node --version
+          node scripts/qualify-generated-source.mjs --self-test
       - name: Format
         run: cargo fmt --all --check
       - name: Test

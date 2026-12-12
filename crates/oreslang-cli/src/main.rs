@@ -324,32 +324,47 @@ fn check(args: CheckArgs) -> ExitCode {
     ));
     let mut diagnostics = Vec::new();
     let mut failed = false;
+    let mut no_verdict = false;
 
     for file in &args.files {
         match client.check_file(file) {
             Ok(result) => {
-                if !result.success {
-                    failed = true;
-                }
-                if result
+                let has_error = result
                     .diagnostics
                     .iter()
-                    .any(|item| item.severity == DiagnosticSeverity::Error)
-                {
-                    failed = true;
+                    .any(|item| item.severity == DiagnosticSeverity::Error);
+                failed |= !result.success || has_error;
+                let abnormal = !result.success && result.exit_code != Some(1);
+                if abnormal || (!result.success && !has_error) {
+                    no_verdict = true;
+                    let mut diagnostic = Diagnostic::error(
+                        file.clone(),
+                        1,
+                        1,
+                        format!(
+                            "compiler did not produce a check verdict (exit {:?})",
+                            result.exit_code
+                        ),
+                    );
+                    diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
+                    diagnostics.push(diagnostic);
                 }
                 diagnostics.extend(result.diagnostics);
             }
             Err(error) => {
-                failed = true;
-                diagnostics.push(Diagnostic::error(file.clone(), 1, 1, error.to_string()));
+                no_verdict = true;
+                let mut diagnostic = Diagnostic::error(file.clone(), 1, 1, error.to_string());
+                diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
+                diagnostics.push(diagnostic);
             }
         }
     }
 
     emit(&diagnostics, args.format);
 
-    if failed {
+    if no_verdict {
+        ExitCode::from(2)
+    } else if failed {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
