@@ -1,4 +1,5 @@
 mod borrow_check;
+mod coverage_build;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_compiler_client::{CompilerClient, CompilerCommand};
@@ -27,6 +28,8 @@ enum Command {
     BorrowCheck(borrow_check::BorrowCheckArgs),
     /// Execute an AttoLang program with explicit host-I/O permissions.
     Run(RunArgs),
+    /// Compile the supported function-coverage Wasm profile (experimental).
+    Build(coverage_build::BuildArgs),
     /// Execute native AttoLang test suites with race or fuzz orchestration.
     Test(TestArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
@@ -506,11 +509,16 @@ fn main() -> ExitCode {
     let mut raw = std::env::args_os().skip(1);
     let first = raw.next();
     if first.as_deref() == Some(std::ffi::OsStr::new("env"))
-        || first.as_deref() == Some(std::ffi::OsStr::new("venv")) {
-        return environment(CoverageArgs { args: raw.collect() });
+        || first.as_deref() == Some(std::ffi::OsStr::new("venv"))
+    {
+        return environment(CoverageArgs {
+            args: raw.collect(),
+        });
     }
     if first.as_deref() == Some(std::ffi::OsStr::new("develop")) {
-        return develop(CoverageArgs { args: raw.collect() });
+        return develop(CoverageArgs {
+            args: raw.collect(),
+        });
     }
     if first.as_deref() == Some(std::ffi::OsStr::new("debugger")) {
         return debugger(CoverageArgs {
@@ -521,6 +529,7 @@ fn main() -> ExitCode {
         Command::Check(args) => check(args),
         Command::BorrowCheck(args) => borrow_check::run(args),
         Command::Run(args) => run(args),
+        Command::Build(args) => coverage_build::run(args),
         Command::Test(args) => test(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
