@@ -14,8 +14,19 @@ function checkVerdict(result, negative) {
       !Array.isArray(report.diagnostics) || report.diagnostics.some(
         d => !d || typeof d.severity !== "string")) return "FAILED";
   const errors = report.diagnostics.filter(d => d.severity === "error");
+  if (result.status === 2 || errors.some(d => d.code === "ATTO-E-BACKEND-NO-VERDICT")) return "NOT_EXECUTED";
   if (negative) return result.status === 1 && report.ok === false && errors.length > 0 ? "PASSED" : "FAILED";
   return result.status === 0 && report.ok === true && errors.length === 0 ? "PASSED" : "FAILED";
+}
+function directVerdict(result, negative) {
+  if (result.error || result.signal || result.status === null || result.status === 2) return "NOT_EXECUTED";
+  if (!negative) return result.status === 0 ? "PASSED" : "FAILED";
+  return result.status === 1 && (result.stderr || result.stdout || "").trim() ? "PASSED" : "FAILED";
+}
+function qualifiedNegative(native, cli, positiveControlsPassed) {
+  if (!positiveControlsPassed) return "NOT_EXECUTED";
+  if (native !== "PASSED") return native;
+  return cli;
 }
 function selfTest() {
   const r=(status,ok,diagnostics=[],version=1)=>({status,stdout:JSON.stringify({version,ok,diagnostics})});
@@ -23,14 +34,25 @@ function selfTest() {
     [r(0,true),false,"PASSED"], [r(0,true,[{severity:"warning"}]),false,"PASSED"],
     [r(1,false,[{severity:"error"}]),true,"PASSED"], [r(0,true),true,"FAILED"],
     [r(1,false),true,"FAILED"], [r(0,true,[{severity:"error"}]),false,"FAILED"],
-    [r(1,false,[{severity:"error"}]),false,"FAILED"], [r(2,false,[{severity:"error"}]),true,"FAILED"],
+    [r(1,false,[{severity:"error"}]),false,"FAILED"], [r(2,false,[{severity:"error"}]),true,"NOT_EXECUTED"],
     [r(0,true,[],2),false,"FAILED"], [{status:0,stdout:""},false,"FAILED"],
     [{status:null,error:Error("missing")},true,"NOT_EXECUTED"],
     [{status:null,signal:"SIGTERM"},true,"NOT_EXECUTED"],
-    [r(1,false,[null]),true,"FAILED"], [r(0,false),false,"FAILED"]
+    [r(1,false,[null]),true,"FAILED"], [r(0,false),false,"FAILED"],
+    [r(1,false,[{severity:"error",code:"ATTO-E-BACKEND-NO-VERDICT"}]),true,"NOT_EXECUTED"]
   ];
   for(const [result,negative,expected] of cases)if(checkVerdict(result,negative)!==expected)throw Error("verdict regression");
-  return {cases:cases.length,scope:"host classifier only; no guest execution"};
+  const directCases=[
+    [{status:0},false,"PASSED"], [{status:1,stderr:"source rejected"},true,"PASSED"],
+    [{status:1,stderr:""},true,"FAILED"], [{status:2,stderr:"usage"},true,"NOT_EXECUTED"],
+    [{status:null,signal:"SIGTERM"},true,"NOT_EXECUTED"], [{status:0},true,"FAILED"]
+  ];
+  for(const [result,negative,expected] of directCases)if(directVerdict(result,negative)!==expected)throw Error("native verdict regression");
+  for(const [native,cli,positive,expected] of [
+    ["PASSED","PASSED",false,"NOT_EXECUTED"],["PASSED","PASSED",true,"PASSED"],
+    ["FAILED","PASSED",true,"FAILED"],["PASSED","NOT_EXECUTED",true,"NOT_EXECUTED"]
+  ])if(qualifiedNegative(native,cli,positive)!==expected)throw Error("negative admission regression");
+  return {cases:cases.length+directCases.length+4,scope:"host classifier only; no guest execution"};
 }
 const BACKENDS=["java","llvm","wasm","net","forge","cranelift","rs","js","hdl"];
 const sha=b=>createHash("sha256").update(b).digest("hex");
@@ -55,7 +77,8 @@ function main(args){
   const env={...process.env,ATTO_COMPONENTS_OFFLINE:"1"};
   // Prevent inherited compiler or extension overrides from selecting another tool.
   for(const key of ["ATTO_GEN_CLI","ATTO_GEN_DISPATCH_ACTIVE","ATTO_MANAGED_COMPILER","ORESLANG_COMPILER","ORESLANG_COMPILER_JAR","ATTOC"])delete env[key];
-  function run(argv,cwd){return spawnSync(launcher,argv,{cwd,env,encoding:"utf8",timeout:60000,maxBuffer:4*1024*1024,windowsHide:true});}
+  function invoke(program,argv,cwd){return spawnSync(program,argv,{cwd,env,encoding:"utf8",timeout:60000,maxBuffer:4*1024*1024,windowsHide:true});}
+  function run(argv,cwd){return invoke(launcher,argv,cwd);}
   const reports=[];
   try{
     const fixtures=[];
@@ -70,27 +93,37 @@ function main(args){
       const file=join(dir,name+".atto");
       if(generated.status!==0||readFileSync(file,"utf8")!==preview.stdout)throw Error("preview/write mismatch: "+id);
       if(run(["gen",kind,name,...extra,"--check"],dir).status!==0)throw Error("regeneration check failed: "+id);
-      const source=preview.stdout+"\nfnc main() -> int { return 42; }\n";
+      const source=preview.stdout+"\npub fnc main(): int { return 42; }\n";
       writeFileSync(file,source);
       fixtures.push({id,file,hash:sha(source),negative:false});
     }
     const dir=join(root,"negative");mkdirSync(dir);
-    const file=join(dir,"invalid.atto"),source="fnc main() -> int { return true; }\n";
+    const file=join(dir,"invalid.atto"),source="pub fnc main(): int { return true; }\n";
     writeFileSync(file,source);
     fixtures.push({id:"type_mismatch",file,hash:sha(source),negative:true});
     for(const backend of BACKENDS){
       const compiler=compilers.get(backend);
       if(!compiler){reports.push({backend,status:"NOT_EXECUTED",reason:"no compiler supplied"});continue;}
       const compilerHash=sha(readFileSync(compiler));
+      let positivesPassed=true;
       const checks=fixtures.map(f=>{
+        // Independent check-only baseline. Never use this path to bypass launcher policy for execution.
+        const direct=invoke(compiler,["--check",f.file],root);
         const result=run(["check","--format=json","--compiler",compiler,f.file],root);
-        return {fixture:f.id,source_sha256:f.hash,status:checkVerdict(result,f.negative),exit_code:result.status};
+        const native=directVerdict(direct,f.negative), cli=checkVerdict(result,f.negative);
+        const status=f.negative?qualifiedNegative(native,cli,positivesPassed):
+          native==="PASSED"?cli:native;
+        if(!f.negative&&status!=="PASSED")positivesPassed=false;
+        let diagnostics=[];
+        try{diagnostics=JSON.parse(result.stdout).diagnostics.map(d=>({code:d.code,message:String(d.message).slice(0,512)}));}catch{}
+        return {fixture:f.id,source_sha256:f.hash,status,native_check:native,launcher_check:cli,
+          native_exit:direct.status,exit_code:result.status,diagnostics};
       });
       const unchanged=compilerHash===sha(readFileSync(compiler))&&launcherHash===sha(readFileSync(launcher));
       const status=!unchanged?"FAILED":checks.every(c=>c.status==="PASSED")?"PASSED":checks.some(c=>c.status==="FAILED")?"FAILED":"NOT_EXECUTED";
       reports.push({backend,status,compiler_sha256:compilerHash,checks});
     }
-    console.log(JSON.stringify({version:1,scope:"check-only; not native guest execution or release evidence",launcher_sha256:launcherHash,backends:reports},null,2));
+    console.log(JSON.stringify({version:1,scope:"direct and public CLI check-only; not native guest execution or release evidence",launcher_sha256:launcherHash,backends:reports},null,2));
     return reports.filter(r=>compilers.has(r.backend)).every(r=>r.status==="PASSED")?0:1;
   }finally{rmSync(root,{recursive:true,force:true});}
 }
