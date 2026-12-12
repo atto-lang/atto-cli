@@ -372,11 +372,56 @@ fn gen_scaffolds_with_only_its_package_offline(release: &ReleaseFixture) {
     assert_components(&release.cache(case), &["gen"]);
 }
 
+fn component_verification_is_read_only(release: &ReleaseFixture) {
+    let case = "verify";
+    let invoke = |args: &[&str]| release.command(case).args(args).output().unwrap();
+    let legacy = assert_ok(invoke(&["toolchain", "list"]));
+    let alias = assert_ok(invoke(&["component", "list"]));
+    assert_eq!(legacy.stdout, alias.stdout);
+    assert_refused(
+        invoke(&["component", "verify", "gen"]),
+        "missing from the offline cache",
+    );
+    assert!(!release.cache(case).exists());
+
+    release.install(case, Component::Gen);
+    assert_ok(invoke(&["component", "verify", "gen"]));
+    assert_refused(
+        invoke(&["toolchain", "verify"]),
+        "missing from the offline cache",
+    );
+    assert_components(&release.cache(case), &["gen"]);
+
+    release.install(case, Component::Build);
+    assert_refused(
+        invoke(&["component", "verify", "build"]),
+        "missing from the offline cache",
+    );
+    assert_components(&release.cache(case), &["build", "gen"]);
+    release.install(case, Component::WasmCompiler);
+    assert_ok(invoke(&["component", "verify", "build"]));
+
+    let entry = fs::read_dir(release.cache(case).join("gen"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join(Component::Gen.binary());
+    fs::write(&entry, b"modified").unwrap();
+    assert_refused(
+        invoke(&["component", "verify", "gen"]),
+        "invalid cached component",
+    );
+    assert_eq!(fs::read(entry).unwrap(), b"modified");
+}
+
 #[test]
 #[ignore = "builds an ordinary launcher with a fixture release catalog"]
 fn managed_toolchain_from_clean_cache() {
     let release = ReleaseFixture::prepare();
     index_keeps_mcp_clean_and_fails_closed(&release);
     build_and_run_select_their_pinned_backends(&release);
+    component_verification_is_read_only(&release);
     gen_scaffolds_with_only_its_package_offline(&release);
 }

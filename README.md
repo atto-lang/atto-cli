@@ -70,6 +70,24 @@ Official components can be installed on first use by a launcher built with a
 [release component catalog](docs/COMPONENT_RELEASES.md). Local source builds
 continue to support explicit overrides and existing sibling or PATH lookup.
 
+### Inspect installed components
+
+`atto component` is an alias for `atto toolchain`, preserving existing scripts.
+
+```sh
+atto component list
+atto component install gen
+atto component verify gen
+atto component verify
+```
+
+Verification reads the selected release's cached executables and their pinned
+compiler dependencies, checking the expected length and SHA-256. With no
+component arguments, every catalog entry must be present and verified.
+Missing or modified entries return an error; verification never installs,
+downloads, removes, or updates a component. This is a cache integrity check,
+not a compiler qualification or provenance certification.
+
 ### Scaffold source with `atto gen`
 
 ```sh
