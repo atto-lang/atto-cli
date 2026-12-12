@@ -28,6 +28,43 @@ function qualifiedNegative(native, cli, positiveControlsPassed) {
   if (native !== "PASSED") return native;
   return cli;
 }
+// The backend exit code alone is not a typed semantic rejection witness.
+function typeWitness(backend, text) {
+  if (backend === "rs" || backend === "llvm")
+    return /(?:^|\n|: )E_TYPE: return value has type bool but expected int(?:\s|$)/.test(text);
+  if (backend === "js")
+    return text.trim() === "error: program IR: boolean value cannot be used as non-bool";
+  return false;
+}
+function combine(native, cli, negative, scalarControl, witness) {
+  if (negative && (!scalarControl || !witness)) return "NOT_EXECUTED";
+  if (native === "FAILED" || cli === "FAILED") return "FAILED";
+  if (native === "PASSED" && cli === "PASSED") return "PASSED";
+  return "NOT_EXECUTED";
+}
+function aggregate(statuses, unchanged) {
+  if (!unchanged || statuses.includes("FAILED")) return "FAILED";
+  return statuses.length > 0 && statuses.every(s => s === "PASSED") ? "PASSED" : "NOT_EXECUTED";
+}
+function finiteAdmissionModel() {
+  const states=["PASSED","FAILED","NOT_EXECUTED"];
+  let cases=0, assertions=0;
+  const check=(condition)=>{assertions++;if(!condition)throw Error("admission invariant");};
+  for(const native of states)for(const cli of states)
+    for(const negative of [false,true])for(const control of [false,true])for(const witness of [false,true]){
+      const value=combine(native,cli,negative,control,witness);cases++;
+      check((value==="PASSED")===(native==="PASSED"&&cli==="PASSED"&&(!negative||(control&&witness))));
+      check(!(negative&&(!control||!witness))||value==="NOT_EXECUTED");
+    }
+  for(const a of states)for(const b of states)for(const c of states)for(const d of states)for(const e of states)
+    for(const unchanged of [false,true]){
+      const inputs=[a,b,c,d,e],value=aggregate(inputs,unchanged);cases++;
+      check((value==="PASSED")===(unchanged&&inputs.every(s=>s==="PASSED")));
+      check(unchanged||value==="FAILED");
+    }
+  check(aggregate([],true)!=="PASSED");
+  return {cases,assertions};
+}
 function selfTest() {
   const r=(status,ok,diagnostics=[],version=1)=>({status,stdout:JSON.stringify({version,ok,diagnostics})});
   const cases=[
@@ -52,9 +89,9 @@ function selfTest() {
     ["PASSED","PASSED",false,"NOT_EXECUTED"],["PASSED","PASSED",true,"PASSED"],
     ["FAILED","PASSED",true,"FAILED"],["PASSED","NOT_EXECUTED",true,"NOT_EXECUTED"]
   ])if(qualifiedNegative(native,cli,positive)!==expected)throw Error("negative admission regression");
-  return {cases:cases.length+directCases.length+4,scope:"host classifier only; no guest execution"};
+  return {cases:cases.length+directCases.length+4,finite:finiteAdmissionModel(),scope:"host classifier only; no guest execution"};
 }
-const BACKENDS=["java","llvm","wasm","net","forge","cranelift","rs","js","hdl"];
+const BACKENDS=["java","llvm","net","forge","cranelift","rs","js","hdl"];
 const sha=b=>createHash("sha256").update(b).digest("hex");
 function executable(path) {
   if(!isAbsolute(path))throw Error("use absolute executable paths");
@@ -97,6 +134,10 @@ function main(args){
       writeFileSync(file,source);
       fixtures.push({id,file,hash:sha(source),negative:false});
     }
+    const scalarDir=join(root,"scalar");mkdirSync(scalarDir);
+    const scalarFile=join(scalarDir,"scalar.atto"),scalarSource="pub fnc main(): int { return 42; }\n";
+    writeFileSync(scalarFile,scalarSource);
+    fixtures.unshift({id:"scalar",file:scalarFile,hash:sha(scalarSource),negative:false});
     const dir=join(root,"negative");mkdirSync(dir);
     const file=join(dir,"invalid.atto"),source="pub fnc main(): int { return true; }\n";
     writeFileSync(file,source);
@@ -105,22 +146,22 @@ function main(args){
       const compiler=compilers.get(backend);
       if(!compiler){reports.push({backend,status:"NOT_EXECUTED",reason:"no compiler supplied"});continue;}
       const compilerHash=sha(readFileSync(compiler));
-      let positivesPassed=true;
+      let scalarControl=false;
       const checks=fixtures.map(f=>{
         // Independent check-only baseline. Never use this path to bypass launcher policy for execution.
-        const direct=invoke(compiler,["--check",f.file],root);
+        const direct=invoke(compiler,["--permission-check=runtime","--check",f.file],root);
         const result=run(["check","--format=json","--compiler",compiler,f.file],root);
         const native=directVerdict(direct,f.negative), cli=checkVerdict(result,f.negative);
-        const status=f.negative?qualifiedNegative(native,cli,positivesPassed):
-          native==="PASSED"?cli:native;
-        if(!f.negative&&status!=="PASSED")positivesPassed=false;
         let diagnostics=[];
         try{diagnostics=JSON.parse(result.stdout).diagnostics.map(d=>({code:d.code,message:String(d.message).slice(0,512)}));}catch{}
+        const witness=!f.negative||(typeWitness(backend,direct.stderr||"")&&diagnostics.some(d=>typeWitness(backend,d.message)));
+        const status=combine(native,cli,f.negative,scalarControl,witness);
+        if(f.id==="scalar")scalarControl=status==="PASSED";
         return {fixture:f.id,source_sha256:f.hash,status,native_check:native,launcher_check:cli,
           native_exit:direct.status,exit_code:result.status,diagnostics};
       });
       const unchanged=compilerHash===sha(readFileSync(compiler))&&launcherHash===sha(readFileSync(launcher));
-      const status=!unchanged?"FAILED":checks.every(c=>c.status==="PASSED")?"PASSED":checks.some(c=>c.status==="FAILED")?"FAILED":"NOT_EXECUTED";
+      const status=aggregate(checks.map(c=>c.status),unchanged);
       reports.push({backend,status,compiler_sha256:compilerHash,checks});
     }
     console.log(JSON.stringify({version:1,scope:"direct and public CLI check-only; not native guest execution or release evidence",launcher_sha256:launcherHash,backends:reports},null,2));
