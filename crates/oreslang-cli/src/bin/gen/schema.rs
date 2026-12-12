@@ -81,29 +81,32 @@ struct Identity {
 
 // Field declarations follow lexicographic JSON-key order, matching the
 // pinned reference canonicalSchema encoding. Arrays sort by stable ID.
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Field {
     id: String,
     name: String,
     nullable: bool,
     required: bool,
     #[serde(rename = "type")]
-    kind: &'static str,
+    kind: String,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Object {
     fields: Vec<Field>,
     id: String,
-    kind: &'static str,
+    kind: String,
     name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Ir {
     objects: Vec<Object>,
-    profile: &'static str,
-    schema: &'static str,
+    profile: String,
+    schema: String,
 }
 
 fn identifier(s: &str) -> bool {
@@ -161,7 +164,7 @@ fn import(document: Document, identity: Identity) -> Result<Ir, &'static str> {
             name: name.clone(),
             nullable,
             required: required.contains(name),
-            kind,
+            kind: kind.to_owned(),
         });
     }
     fields.sort_by(|a, b| a.id.cmp(&b.id));
@@ -169,11 +172,11 @@ fn import(document: Document, identity: Identity) -> Result<Ir, &'static str> {
         objects: vec![Object {
             fields,
             id: identity.id,
-            kind: "record",
+            kind: "record".to_owned(),
             name: identity.name,
         }],
-        profile: "data",
-        schema: "atto.schema-ir.scalar.v1",
+        profile: "data".to_owned(),
+        schema: "atto.schema-ir.scalar.v1".to_owned(),
     })
 }
 
@@ -237,6 +240,100 @@ pub fn run(document: &Path, identity: &Path) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("atto gen schema-ir: {error}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn export(input: &[u8]) -> Result<Vec<u8>, &'static str> {
+    // Reject positional arrays before decoding the original bytes with strict
+    // typed structs. Duplicate fields remain errors on the second parse.
+    let shape: serde_json::Value =
+        serde_json::from_slice(input).map_err(|_| "invalid Schema IR JSON")?;
+    if !shape.is_object()
+        || !shape
+            .get("objects")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|objects| {
+                objects.iter().all(|object| {
+                    object.is_object()
+                        && object
+                            .get("fields")
+                            .and_then(serde_json::Value::as_array)
+                            .is_some_and(|fields| fields.iter().all(serde_json::Value::is_object))
+                })
+            })
+    {
+        return Err("invalid Schema IR object shape");
+    }
+    let ir: Ir = serde_json::from_slice(input).map_err(|_| "invalid Schema IR shape")?;
+    if ir.schema != "atto.schema-ir.scalar.v1" || ir.profile != "data" || ir.objects.len() != 1 {
+        return Err("unsupported projection; cannot discard schema semantics");
+    }
+    let mut object = ir.objects.into_iter().next().expect("one record");
+    if object.kind != "record"
+        || !identifier(&object.id)
+        || !identifier(&object.name)
+        || object.fields.len() > MAX_FIELDS
+    {
+        return Err("invalid record identity or field limit");
+    }
+    object.fields.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut ids = BTreeSet::new();
+    let mut properties = BTreeMap::new();
+    let mut identities = BTreeMap::new();
+    let mut required = Vec::new();
+    for field in object.fields {
+        if !identifier(&field.id)
+            || !identifier(&field.name)
+            || !ids.insert(field.id.clone())
+            || identities.contains_key(&field.name)
+        {
+            return Err("invalid or duplicate field identity");
+        }
+        let kind = match field.kind.as_str() {
+            "bool" => "boolean",
+            "string" => "string",
+            _ => return Err("unsupported scalar projection"),
+        };
+        let value = if field.nullable {
+            serde_json::json!([kind, "null"])
+        } else {
+            serde_json::json!(kind)
+        };
+        properties.insert(field.name.clone(), serde_json::json!({ "type": value }));
+        if field.required {
+            required.push(field.name.clone());
+        }
+        identities.insert(field.name, field.id);
+    }
+    let envelope = serde_json::json!({
+        "document": {
+            "$schema": DRAFT,
+            "type": "object",
+            "additionalProperties": false,
+            "properties": properties,
+            "required": required,
+        },
+        "identity": { "id": object.id, "name": object.name, "fields": identities },
+    });
+    serde_json::to_vec(&envelope).map_err(|_| "cannot serialize JSON Schema envelope")
+}
+
+pub fn run_export(document: &Path) -> ExitCode {
+    let result = (|| -> io::Result<()> {
+        let input = read_input(document)?;
+        let output =
+            export(&input).map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&output)?;
+        stdout.write_all(b"\n")?;
+        stdout.flush()
+    })();
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("atto gen schema-json: {error}");
             ExitCode::from(2)
         }
     }

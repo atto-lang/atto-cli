@@ -22,6 +22,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Template {
+    /// Export one scalar Schema IR record to a JSON Schema and identity envelope.
+    SchemaJson { document: PathBuf },
     /// Import a closed scalar JSON Schema into canonical Schema IR (stdout only).
     SchemaIr {
         /// Local JSON Schema 2020-12 document.
@@ -97,6 +99,7 @@ fn write_source(directory: &Path, path: &Path, source: &str) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let (target, source) = match Cli::parse().template {
+        Template::SchemaJson { document } => return schema::run_export(&document),
         Template::SchemaIr { document, identity } => {
             return schema::run(&document, &identity);
         }
