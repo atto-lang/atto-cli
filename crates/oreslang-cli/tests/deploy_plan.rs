@@ -39,6 +39,10 @@ fn delegates_only_the_read_only_plan_with_the_exact_path_and_result() {
     assert_eq!(output.status.code(), Some(7));
     assert_eq!(output.stdout, b"upgrade-plan\n-a b.json\n");
 
+    let live = invoke(&["deploy", "plan", "--live", "--", "-a b.json"]);
+    assert_eq!(live.status.code(), Some(7));
+    assert_eq!(live.stdout, b"upgrade-plan-live\n-a b.json\n");
+
     let rejected = invoke(&["deploy", "apply", "input.json"]);
     assert_eq!(rejected.status.code(), Some(2));
     assert!(rejected.stdout.is_empty());

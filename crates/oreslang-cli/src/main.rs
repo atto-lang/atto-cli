@@ -453,8 +453,13 @@ struct DeployArgs {
 
 #[derive(Debug, Subcommand)]
 enum DeployCommand {
-    /// Report restart scope and compatibility from a supplied supervisor snapshot.
-    Plan { input: PathBuf },
+    /// Report restart scope and compatibility for an actor upgrade.
+    Plan {
+        /// Fetch current supervisor inventory from the control plane.
+        #[arg(long)]
+        live: bool,
+        input: PathBuf,
+    },
 }
 
 /// The coverage extension owns its parser. Forward native OS arguments verbatim,
@@ -678,9 +683,14 @@ fn test(args: TestArgs) -> ExitCode {
 }
 
 fn deploy(args: DeployArgs) -> ExitCode {
-    let DeployCommand::Plan { input } = args.command;
+    let DeployCommand::Plan { live, input } = args.command;
+    let action = if live {
+        "upgrade-plan-live"
+    } else {
+        "upgrade-plan"
+    };
     extension(
-        vec![OsString::from("upgrade-plan"), input.into_os_string()],
+        vec![OsString::from(action), input.into_os_string()],
         "deploy plan",
         "topology",
         "ATTO_TOPOLOGY_CLI",
