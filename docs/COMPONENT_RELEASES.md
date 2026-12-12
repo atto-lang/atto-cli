@@ -79,7 +79,8 @@ offline with only its pinned compiler. The suite also starts a fresh MCP
 session through `atto index` and repeats initialization offline. Read-only
 indexing must install only index, even when source updates have a pinned
 compiler. `atto gen` generates the same source on first use and offline with
-only its own package installed.
+only its own package installed. Its optional `--check` and `--index-facts`
+flags use an explicitly selected compiler, `ATTOC`, or `attoc` on PATH.
 
 ```sh
 ATTO_COMPONENT_CATALOG="$PWD/catalog.json" cargo test --release --locked \

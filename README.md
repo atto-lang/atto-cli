@@ -73,14 +73,39 @@ continue to support explicit overrides and existing sibling or PATH lookup.
 ### Scaffold source with `atto gen`
 
 ```sh
+atto gen program demo --dir src --check
 atto gen module billing --dir src
 atto gen actor Counter --dir src
 atto gen actor SerialCounter --dir src --serial
 ```
 
-Each command creates a single `.atto` file, using the supplied name for the
-file and capitalizing the first letter in its declaration. The default
-directory is the current directory. Existing files cause an error.
+The templates produce one `.atto` file and print its path. Modules and actors
+capitalize the first letter of the supplied name in the declaration. The
+default directory is the current directory. Existing files cause an error.
+Use `--stdout` to preview the exact source without creating any project files.
+
+`--check` runs `attoc --check` before writing the file or printing a preview.
+Set `ATTOC` to select the compiler or supply `--compiler PATH`, which also
+enables checking. Modules and actors are checked with a temporary entry point
+that uses the generated declaration. The emitted source contains only the
+scaffold. Compiler diagnostics go to stderr. If checking fails, the output
+path stays untouched. Generation without these flags works offline.
+
+To inspect a generated program in AttoIndex, run from the workspace root
+with a facts-v1-capable `attoc` and the index extension installed.
+
+```sh
+atto gen program hello --dir src --index-facts > hello.facts.jsonl
+atto index ingest hello.facts.jsonl --source src/hello.atto
+atto index describe src/hello.atto::main/0
+```
+
+`--index-facts` enables checking, requires a workspace-relative output path,
+and prints the compiler's JSONL for the file it creates. It is available for
+programs, whose exact source includes the entry point required by the
+compiler's single-file facts mode. After editing the source, use
+`atto index update .` with the same compatible compiler to refresh the
+workspace index.
 
 Install the generator ahead of time with `atto toolchain install gen` from a
 release catalog that includes it. For a source checkout, build the launcher
