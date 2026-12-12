@@ -74,6 +74,7 @@ continue to support explicit overrides and existing sibling or PATH lookup.
 
 ```sh
 atto gen schema-ir user.schema.json --identity user.identities.json
+atto gen schema-json user.ir.json
 ```
 
 Reads two explicit local JSON files (up to 1 MiB each), prints canonical
@@ -83,6 +84,9 @@ The supported profile is one closed JSON Schema 2020-12 object with at most
 256 string/boolean properties, optionally nullable, and explicit required
 properties. Duplicate keys/IDs, unknown keywords, references, unsupported
 types and incomplete identities are rejected, not approximated.
+The reverse command emits a JSON object with `document` and `identity`;
+unsupported profiles, multiple objects, or unsupported scalar types are rejected.
+No identity data is dropped. Both commands write only to stdout.
 This is the restricted host adapter proposed in atto-spec #684; it does
 not yet emit Atto declarations, run migrations, or certify compiler support.
 
