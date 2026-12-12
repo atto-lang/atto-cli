@@ -70,6 +70,22 @@ Official components can be installed on first use by a launcher built with a
 [release component catalog](docs/COMPONENT_RELEASES.md). Local source builds
 continue to support explicit overrides and existing sibling or PATH lookup.
 
+### Experimental scalar schema import (host interchange only)
+
+```sh
+atto gen schema-ir user.schema.json --identity user.identities.json
+```
+
+Reads two explicit local JSON files (up to 1 MiB each), prints canonical
+`atto.schema-ir.scalar.v1` JSON plus a newline, and does not write files.
+The identity file has `id`, `name` and `fields` (property name to stable ID).
+The supported profile is one closed JSON Schema 2020-12 object with at most
+256 string/boolean properties, optionally nullable, and explicit required
+properties. Duplicate keys/IDs, unknown keywords, references, unsupported
+types and incomplete identities are rejected, not approximated.
+This is the restricted host adapter proposed in atto-spec #684; it does
+not yet emit Atto declarations, run migrations, or certify compiler support.
+
 ### Scaffold source with `atto gen`
 
 ```sh
