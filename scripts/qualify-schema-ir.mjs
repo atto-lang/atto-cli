@@ -15,8 +15,8 @@ const {canonicalSchema}=await import(pathToFileURL(join(reference,"schema-ir-sca
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const binaryHash=sha(readFileSync(binary));
 const root=mkdtempSync(join(tmpdir(),"atto-schema-ir-diff-"));
-const docFile=join(root,"schema.json"),idFile=join(root,"identity.json");
-let cases=0;
+const docFile=join(root,"schema.json"),idFile=join(root,"identity.json"),irFile=join(root,"ir.json");
+let cases=0, exports=0, roundtrips=0;
 const names=["email","active","display_name"], ids=["field_c","field_a","field_b"];
 const modes=Array.from({length:8},(_,i)=>({type:i&1?"boolean":"string",required:!!(i&2),nullable:!!(i&4)}));
 const identity={id:"user_v1",name:"user",fields:Object.fromEntries(names.map((name,i)=>[name,ids[i]]))};
@@ -37,6 +37,22 @@ function run(doc,id,expected){
   assert.equal(result.stdout,expected+"\n");
   assert.deepEqual(readdirSync(root).sort(),["identity.json","schema.json"]);
   cases++;
+  writeFileSync(irFile,result.stdout);
+  const projection=spawnSync(binary,["schema-json",irFile],{cwd:root,encoding:"utf8",timeout:10000,maxBuffer:2*1024*1024});
+  assert.ifError(projection.error);
+  assert.equal(projection.status,0,projection.stderr);
+  const envelope=JSON.parse(projection.stdout);
+  assert.deepEqual(envelope,exportJsonSchema(JSON.parse(expected)));
+  exports++;
+  writeFileSync(docFile,JSON.stringify(envelope.document));
+  writeFileSync(idFile,JSON.stringify(envelope.identity));
+  const again=spawnSync(binary,["schema-ir",docFile,"--identity",idFile],{cwd:root,encoding:"utf8",timeout:10000,maxBuffer:2*1024*1024});
+  assert.ifError(again.error);
+  assert.equal(again.status,0,again.stderr);
+  assert.equal(again.stdout,result.stdout);
+  roundtrips++;
+  assert.deepEqual(readdirSync(root).sort(),["identity.json","ir.json","schema.json"]);
+  rmSync(irFile);
 }
 try {
   for(const a of modes)for(const b of modes)for(const c of modes){
@@ -51,5 +67,5 @@ try {
     run(reverse,reverseId,canonical);
   }
   assert.equal(sha(readFileSync(binary)),binaryHash);
-  console.log(JSON.stringify({cases,compiler:"atto-gen host adapter",binary_sha256:binaryHash,scope:"exhaustive three-field string/bool presence/nullability cross-product, order variants; not declaration lowering"}));
+  console.log(JSON.stringify({cases,exports,roundtrips,compiler:"atto-gen host adapter",binary_sha256:binaryHash,scope:"exhaustive three-field string/bool presence/nullability cross-product, order variants; not declaration lowering"}));
 } finally {rmSync(root,{recursive:true,force:true});}
