@@ -36,6 +36,8 @@ jobs:
         run: cargo fmt --all --check
       - name: Test
         run: cargo test --workspace --locked
+      - name: Exercise managed installs through atto
+        run: cargo test --locked -p oreslang-cli --test managed_toolchain -- --ignored
       - name: Syntax-check exact-source deep borrow integration recipe
         shell: bash
         run: bash -n scripts/verify-deep-borrow-composite.sh
@@ -43,6 +45,8 @@ jobs:
         run: |
           cargo run --locked --bin oreslang -- version
           cargo run --locked --bin atto -- version
+          cargo run --locked --bin atto-build -- --version
+          cargo run --locked --bin atto-run -- --version
           cargo run --locked --bin oreslang -- doctor
           cargo run --locked --bin atto -- doctor
           for binary in atto oreslang; do

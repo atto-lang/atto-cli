@@ -206,6 +206,25 @@ fn explicit_permission_arguments_survive_ambient_grant_attempts() {
 }
 
 #[test]
+fn standalone_run_uses_pinned_backend_and_preserves_permissions_and_status() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("space in source.atto");
+    let compiler = fake_compiler(directory.path(), "printf 'ARG:%s\\n' \"$@\"\nexit 17");
+    let output = Command::new(env!("CARGO_BIN_EXE_atto-run"))
+        .arg("--allow-net=api.example.com:443")
+        .arg("--deny-net=blocked.example.com:443")
+        .arg(&source)
+        .env("ATTO_MANAGED_COMPILER", &compiler)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(17));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("ARG:--allow-net=api.example.com:443\n"));
+    assert!(stdout.contains("ARG:--deny-net=blocked.example.com:443\n"));
+    assert!(stdout.ends_with(&format!("ARG:{}\n", source.display())));
+}
+
+#[test]
 fn compiler_arg_cannot_smuggle_permission_or_isolate_authority() {
     let dir = temp_dir();
     let source = dir.join("compiler-arg-policy.ores");
