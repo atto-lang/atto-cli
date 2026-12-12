@@ -428,6 +428,9 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
     assert_eq!(output.status.code(), Some(2));
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["ok"], false);
-    assert_eq!(report["diagnostics"][0]["code"], "ATTO-E-BACKEND-NO-VERDICT");
+    assert_eq!(
+        report["diagnostics"][0]["code"],
+        "ATTO-E-BACKEND-NO-VERDICT"
+    );
     fs::remove_dir_all(dir).ok();
 }
