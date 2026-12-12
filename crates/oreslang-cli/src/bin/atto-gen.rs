@@ -39,6 +39,12 @@ struct Target {
     /// Directory in which to create the .atto file.
     #[arg(long, default_value = ".")]
     dir: PathBuf,
+    /// Print the exact generated source without creating files or directories.
+    #[arg(long, conflicts_with = "check")]
+    dry_run: bool,
+    /// Verify an existing generated file byte-for-byte without modifying it.
+    #[arg(long)]
+    check: bool,
 }
 
 fn validate_name(value: &str) -> Result<String, String> {
@@ -97,6 +103,32 @@ fn main() -> ExitCode {
         }
     };
     let path = target.dir.join(format!("{}.atto", target.name));
+    if target.dry_run {
+        if let Err(error) = io::stdout().lock().write_all(source.as_bytes()) {
+            eprintln!("atto gen: could not write preview: {error}");
+            return ExitCode::from(2);
+        }
+        return ExitCode::SUCCESS;
+    }
+    if target.check {
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => {}
+            Ok(_) => {
+                eprintln!("atto gen: {} is not a regular file", path.display());
+                return ExitCode::from(2);
+            }
+            Err(error) => {
+                eprintln!("atto gen: could not inspect {}: {error}", path.display());
+                return ExitCode::from(2);
+            }
+        }
+        match fs::read(&path) {
+            Ok(existing) if existing == source.as_bytes() => return ExitCode::SUCCESS,
+            Ok(_) => eprintln!("atto gen: {} differs from generated source", path.display()),
+            Err(error) => eprintln!("atto gen: could not read {}: {error}", path.display()),
+        }
+        return ExitCode::from(2);
+    }
     if let Err(error) = write_source(&target.dir, &path, &source) {
         if error.kind() == io::ErrorKind::AlreadyExists {
             eprintln!("atto gen: {} already exists", path.display());
