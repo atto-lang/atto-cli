@@ -1,50 +1,94 @@
-use clap::{Args, Parser, Subcommand};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tempfile::NamedTempFile;
 
-#[derive(Parser)]
-#[command(
-    name = "atto-gen",
-    bin_name = "atto gen",
-    version,
-    about = "Scaffold AttoLang source files"
-)]
-struct Cli {
-    #[command(subcommand)]
-    template: Template,
-}
-
-#[derive(Subcommand)]
 enum Template {
-    /// Create a named module with an example public function.
     Module(Target),
-    /// Create an actor with a starter integer message handler.
-    Actor {
-        #[command(flatten)]
-        target: Target,
-        /// Receive one message at a time.
-        #[arg(long)]
-        serial: bool,
-    },
+    Actor { target: Target, serial: bool },
 }
 
-#[derive(Args)]
 struct Target {
-    /// Name for the source file, with its first letter capitalized in the declaration.
-    #[arg(value_parser = validate_name)]
     name: String,
-    /// Directory in which to create the .atto file.
-    #[arg(long, default_value = ".")]
     dir: PathBuf,
-    /// Print the exact generated source without creating files or directories.
-    #[arg(long, conflicts_with = "check")]
     dry_run: bool,
-    /// Verify an existing generated file byte-for-byte without modifying it.
-    #[arg(long)]
     check: bool,
+}
+
+// The generator is the first narrow migration; the remaining launcher commands
+// still use their existing parser until independently qualified.
+fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
+    let mut argv: Vec<String> = std::env::args_os()
+        .map(|arg| arg.into_string().map_err(|_| "arguments must be valid UTF-8"))
+        .collect::<Result<_, _>>()?;
+    argv[0] = "atto-gen".to_owned();
+
+    // The contract is embedded in the binary, not discovered in the project.
+    let mut contract = NamedTempFile::new()?;
+    contract.write_all(include_bytes!("atto-gen.cli-flags.toml"))?;
+    contract.flush()?;
+    let path = contract.path().to_str().ok_or("invalid schema path")?;
+    let parser = flags2env::BundledFlags2Env::new();
+    parser.audit_config(Some(path)).map_err(|_| "invalid built-in flag schema")?;
+
+    if argv.len() == 2 && matches!(argv[1].as_str(), "--version" | "-V") {
+        println!("atto-gen {}", env!("CARGO_PKG_VERSION"));
+        return Ok(None);
+    }
+    if argv.get(1).is_some_and(|arg| arg == "help") && argv.len() <= 3 {
+        argv.remove(1);
+        argv.push("--help".into());
+    }
+    if argv.last().is_some_and(|arg| arg == "-h") && argv.len() <= 3 {
+        *argv.last_mut().unwrap() = "--help".into();
+    }
+    if argv.last().is_some_and(|arg| arg == "--help") && argv.len() <= 3 {
+        if argv.len() == 3 && !matches!(argv[1].as_str(), "module" | "actor") {
+            return Err("unknown generator command".into());
+        }
+        print!("{}", parser.help_table_for_argv("atto-gen", &argv, 0, Some(path))?);
+        println!("Usage: atto gen module NAME [OPTIONS] | atto gen actor NAME [OPTIONS]");
+        return Ok(None);
+    }
+    let kind = argv.get(1).ok_or("expected module or actor")?;
+    if !matches!(kind.as_str(), "module" | "actor") {
+        return Err("expected module or actor".into());
+    }
+    // Keep the strict consumer contract. The native library alone decides
+    // option values; this guard rejects its opt-in permissive parsing modes.
+    if argv.iter().skip(2).any(|a| matches!(a.split('=').next().unwrap_or(""),
+        "--allow-unknown" | "--no-allow-unknown" | "--allow-hidden" | "--no-allow-hidden"))
+        || ["FLAGS2ENV_ALLOW_UNKNOWN", "FLAGS2ENV_ALLOW_HIDDEN"].iter()
+            .any(|k| std::env::var_os(k).is_some()) {
+        return Err("permissive parser options are unavailable".into());
+    }
+    let parsed = parser.parse_structured(&argv, Some(path))
+        .map_err(|_| "could not parse generator arguments")?;
+    if !parsed.errors.is_empty() || !parsed.unknown_options.is_empty() {
+        return Err(parsed.redacted_diagnostic_summary().into());
+    }
+    if parsed.command != *kind || parsed.extras.len() != 1 {
+        return Err("expected exactly one generator name".into());
+    }
+    let values = &parsed.provided_flags;
+    let name = validate_name(&parsed.extras[0])?;
+    let dry_run = values.get("ATTO_GEN_DRY_RUN").is_some_and(|v| v == "true");
+    let check = values.get("ATTO_GEN_CHECK").is_some_and(|v| v == "true");
+    if dry_run && check {
+        return Err("--check and --dry-run conflict".into());
+    }
+    let dir = values.get("ATTO_GEN_DIR").map_or_else(|| PathBuf::from("."), PathBuf::from);
+    let target = Target { name, dir, dry_run, check };
+    if kind == "module" {
+        if values.contains_key("ATTO_GEN_SERIAL") {
+            return Err("--serial applies only to actor".into());
+        }
+        Ok(Some(Template::Module(target)))
+    } else {
+        let serial = values.get("ATTO_GEN_SERIAL").is_some_and(|v| v == "true");
+        Ok(Some(Template::Actor { target, serial }))
+    }
 }
 
 fn validate_name(value: &str) -> Result<String, String> {
@@ -85,7 +129,15 @@ fn write_source(directory: &Path, path: &Path, source: &str) -> io::Result<()> {
 }
 
 fn main() -> ExitCode {
-    let (target, source) = match Cli::parse().template {
+    let template = match parse_template() {
+        Ok(Some(template)) => template,
+        Ok(None) => return ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("atto gen: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let (target, source) = match template {
         Template::Module(target) => {
             let name = declaration_name(&target.name);
             let source = format!(
