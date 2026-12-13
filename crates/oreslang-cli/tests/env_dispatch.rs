@@ -117,3 +117,20 @@ fn aliases_share_override_and_recursion_policy() {
         );
     }
 }
+
+#[test]
+fn environment_routes_are_listed_without_starting_the_component() {
+    let output = cli()
+        .env("ATTO_ENV_CLI", "")
+        .args(["commands", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let routes = report["routes"].as_array().unwrap();
+    for command in ["env", "develop"] {
+        assert!(routes
+            .iter()
+            .any(|r| r["command"] == command && r["executable"] == "atto-env"));
+    }
+}
