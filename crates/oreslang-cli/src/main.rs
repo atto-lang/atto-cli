@@ -7,7 +7,7 @@ use oreslang_cli::backend::{
 };
 use oreslang_cli::components::{self, Component};
 use oreslang_cli::coverage_build;
-use oreslang_compiler_client::CompilerClient;
+use oreslang_compiler_client::{CompilerClient, BACKEND_NO_VERDICT};
 use oreslang_protocol::{CheckReport, Diagnostic, DiagnosticSeverity, DIAGNOSTIC_PROTOCOL_VERSION};
 use serde::Serialize;
 use std::ffi::{OsStr, OsString};
@@ -332,29 +332,36 @@ fn check(args: CheckArgs) -> ExitCode {
                 let has_error = result
                     .diagnostics
                     .iter()
-                    .any(|item| item.severity == DiagnosticSeverity::Error);
+                    .any(|item| {
+                        item.severity == DiagnosticSeverity::Error
+                            && item.code.as_deref() != Some(BACKEND_NO_VERDICT)
+                    });
                 failed |= !result.success || has_error;
                 let abnormal = !result.success && result.exit_code != Some(1);
                 if abnormal || (!result.success && !has_error) {
                     no_verdict = true;
-                    let mut diagnostic = Diagnostic::error(
-                        file.clone(),
-                        1,
-                        1,
-                        format!(
-                            "compiler did not produce a check verdict (exit {:?})",
-                            result.exit_code
-                        ),
-                    );
-                    diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
-                    diagnostics.push(diagnostic);
+                    if !result.diagnostics.iter().any(|item| {
+                        item.code.as_deref() == Some(BACKEND_NO_VERDICT)
+                    }) {
+                        let mut diagnostic = Diagnostic::error(
+                            file.clone(),
+                            1,
+                            1,
+                            format!(
+                                "compiler did not produce a check verdict (exit {:?})",
+                                result.exit_code
+                            ),
+                        );
+                        diagnostic.code = Some(BACKEND_NO_VERDICT.to_owned());
+                        diagnostics.push(diagnostic);
+                    }
                 }
                 diagnostics.extend(result.diagnostics);
             }
             Err(error) => {
                 no_verdict = true;
                 let mut diagnostic = Diagnostic::error(file.clone(), 1, 1, error.to_string());
-                diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
+                diagnostic.code = Some(BACKEND_NO_VERDICT.to_owned());
                 diagnostics.push(diagnostic);
             }
         }
