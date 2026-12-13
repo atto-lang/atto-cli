@@ -113,17 +113,25 @@ fn regeneration_check_detects_drift_without_overwriting() {
 #[test]
 fn bundled_parser_uses_embedded_schema_and_explicit_arguments() {
     let project = tempfile::tempdir().unwrap();
-    fs::write(project.path().join(".cli-flags.toml"), "not the installed schema").unwrap();
+    fs::write(
+        project.path().join(".cli-flags.toml"),
+        "not the installed schema",
+    )
+    .unwrap();
     let direct = Command::new(env!("CARGO_BIN_EXE_atto-gen"))
         .current_dir(project.path())
         .env("ATTO_GEN_DIR", "ambient-dir")
         .env("ATTO_GEN_SERIAL", "true")
         .args(["actor", "Example", "--dry-run"])
-        .output().unwrap();
+        .output()
+        .unwrap();
     assert!(direct.status.success(), "{direct:?}");
     assert!(String::from_utf8_lossy(&direct.stdout).starts_with("define actor Example as"));
     assert!(!project.path().join("ambient-dir").exists());
-    assert_eq!(direct.stdout, gen(project.path(), &["actor", "Example", "--dry-run"]).stdout);
+    assert_eq!(
+        direct.stdout,
+        gen(project.path(), &["actor", "Example", "--dry-run"]).stdout
+    );
     for args in [
         &["module", "Example", "--serial"][..],
         &["module", "Example", "--bogus"][..],

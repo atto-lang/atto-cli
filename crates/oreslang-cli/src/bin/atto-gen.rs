@@ -20,7 +20,10 @@ struct Target {
 // still use their existing parser until independently qualified.
 fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
     let mut argv: Vec<String> = std::env::args_os()
-        .map(|arg| arg.into_string().map_err(|_| "arguments must be valid UTF-8"))
+        .map(|arg| {
+            arg.into_string()
+                .map_err(|_| "arguments must be valid UTF-8")
+        })
         .collect::<Result<_, _>>()?;
     argv[0] = "atto-gen".to_owned();
 
@@ -30,7 +33,9 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
     contract.flush()?;
     let path = contract.path().to_str().ok_or("invalid schema path")?;
     let parser = flags2env::BundledFlags2Env::new();
-    parser.audit_config(Some(path)).map_err(|_| "invalid built-in flag schema")?;
+    parser
+        .audit_config(Some(path))
+        .map_err(|_| "invalid built-in flag schema")?;
 
     if argv.len() == 2 && matches!(argv[1].as_str(), "--version" | "-V") {
         println!("atto-gen {}", env!("CARGO_PKG_VERSION"));
@@ -47,7 +52,10 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
         if argv.len() == 3 && !matches!(argv[1].as_str(), "module" | "actor") {
             return Err("unknown generator command".into());
         }
-        print!("{}", parser.help_table_for_argv("atto-gen", &argv, 0, Some(path))?);
+        print!(
+            "{}",
+            parser.help_table_for_argv("atto-gen", &argv, 0, Some(path))?
+        );
         println!("Usage: atto gen module NAME [OPTIONS] | atto gen actor NAME [OPTIONS]");
         return Ok(None);
     }
@@ -57,10 +65,15 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
     }
     // Keep the strict consumer contract. The native library alone decides
     // option values; this guard rejects its opt-in permissive parsing modes.
-    if argv.iter().skip(2).any(|a| matches!(a.split('=').next().unwrap_or(""),
-        "--allow-unknown" | "--no-allow-unknown" | "--allow-hidden" | "--no-allow-hidden"))
-        || ["FLAGS2ENV_ALLOW_UNKNOWN", "FLAGS2ENV_ALLOW_HIDDEN"].iter()
-            .any(|k| std::env::var_os(k).is_some()) {
+    if argv.iter().skip(2).any(|a| {
+        matches!(
+            a.split('=').next().unwrap_or(""),
+            "--allow-unknown" | "--no-allow-unknown" | "--allow-hidden" | "--no-allow-hidden"
+        )
+    }) || ["FLAGS2ENV_ALLOW_UNKNOWN", "FLAGS2ENV_ALLOW_HIDDEN"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some())
+    {
         return Err("permissive parser options are unavailable".into());
     }
     // Preserve the previous CLI's required value contract. The upstream
@@ -70,12 +83,17 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
         if arg == "--" {
             break;
         }
-        if (arg == "--dir" && argv.get(i + 1).map_or(true, |next| next.is_empty() || next.starts_with('-')))
-            || arg == "--dir=" {
+        if (arg == "--dir"
+            && argv
+                .get(i + 1)
+                .map_or(true, |next| next.is_empty() || next.starts_with('-')))
+            || arg == "--dir="
+        {
             return Err("--dir requires a nonempty directory value".into());
         }
     }
-    let parsed = parser.parse_structured(&argv, Some(path))
+    let parsed = parser
+        .parse_structured(&argv, Some(path))
         .map_err(|_| "could not parse generator arguments")?;
     if !parsed.errors.is_empty() || !parsed.unknown_options.is_empty() {
         return Err(parsed.redacted_diagnostic_summary().into());
@@ -90,8 +108,15 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
     if dry_run && check {
         return Err("--check and --dry-run conflict".into());
     }
-    let dir = values.get("ATTO_GEN_DIR").map_or_else(|| PathBuf::from("."), PathBuf::from);
-    let target = Target { name, dir, dry_run, check };
+    let dir = values
+        .get("ATTO_GEN_DIR")
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
+    let target = Target {
+        name,
+        dir,
+        dry_run,
+        check,
+    };
     if kind == "module" {
         if values.contains_key("ATTO_GEN_SERIAL") {
             return Err("--serial applies only to actor".into());
