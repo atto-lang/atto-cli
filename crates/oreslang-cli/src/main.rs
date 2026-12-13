@@ -39,6 +39,8 @@ enum Command {
     Test(TestArgs),
     /// Scaffold AttoLang source files.
     Gen(ExtensionArgs),
+    /// Preview an Atto Theater actor upgrade.
+    Deploy(DeployArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
     Coverage(ExtensionArgs),
     /// Query compiler-native static and runtime semantic indexes.
@@ -53,6 +55,23 @@ enum Command {
     Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
+}
+
+#[derive(Debug, Args)]
+struct DeployArgs {
+    #[command(subcommand)]
+    command: DeployCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum DeployCommand {
+    /// Report restart scope and compatibility for an actor upgrade.
+    Plan {
+        /// Fetch current supervisor inventory from the control plane.
+        #[arg(long)]
+        live: bool,
+        input: PathBuf,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -201,6 +220,7 @@ fn main() -> ExitCode {
         }
         Command::Test(args) => test(args),
         Command::Gen(args) => gen(args),
+        Command::Deploy(args) => deploy(args),
         Command::Coverage(args) => coverage(args),
         Command::Index(args) => extension(
             args,
@@ -304,32 +324,47 @@ fn check(args: CheckArgs) -> ExitCode {
     ));
     let mut diagnostics = Vec::new();
     let mut failed = false;
+    let mut no_verdict = false;
 
     for file in &args.files {
         match client.check_file(file) {
             Ok(result) => {
-                if !result.success {
-                    failed = true;
-                }
-                if result
+                let has_error = result
                     .diagnostics
                     .iter()
-                    .any(|item| item.severity == DiagnosticSeverity::Error)
-                {
-                    failed = true;
+                    .any(|item| item.severity == DiagnosticSeverity::Error);
+                failed |= !result.success || has_error;
+                let abnormal = !result.success && result.exit_code != Some(1);
+                if abnormal || (!result.success && !has_error) {
+                    no_verdict = true;
+                    let mut diagnostic = Diagnostic::error(
+                        file.clone(),
+                        1,
+                        1,
+                        format!(
+                            "compiler did not produce a check verdict (exit {:?})",
+                            result.exit_code
+                        ),
+                    );
+                    diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
+                    diagnostics.push(diagnostic);
                 }
                 diagnostics.extend(result.diagnostics);
             }
             Err(error) => {
-                failed = true;
-                diagnostics.push(Diagnostic::error(file.clone(), 1, 1, error.to_string()));
+                no_verdict = true;
+                let mut diagnostic = Diagnostic::error(file.clone(), 1, 1, error.to_string());
+                diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
+                diagnostics.push(diagnostic);
             }
         }
     }
 
     emit(&diagnostics, args.format);
 
-    if failed {
+    if no_verdict {
+        ExitCode::from(2)
+    } else if failed {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
@@ -386,6 +421,24 @@ fn set_test_runner(child: &mut std::process::Command) {
             child.env("ORESLANG_TEST_RUNNER", current);
         }
     }
+}
+
+fn deploy(args: DeployArgs) -> ExitCode {
+    let DeployCommand::Plan { live, input } = args.command;
+    let action = if live {
+        "upgrade-plan-live"
+    } else {
+        "upgrade-plan"
+    };
+    local_extension(
+        vec![OsString::from(action), input.into_os_string()],
+        "deploy plan",
+        "topology",
+        &format!("atto-topology{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_TOPOLOGY_CLI",
+        "ATTO_TOPOLOGY_DISPATCH_ACTIVE",
+        |_| {},
+    )
 }
 
 fn gen(args: ExtensionArgs) -> ExitCode {
@@ -445,15 +498,42 @@ fn extension(
             return status;
         }
     }
+    local_extension(
+        args.args,
+        tool,
+        tool,
+        &component.binary(),
+        override_env,
+        active_env,
+        prepare,
+    )
+}
+
+fn local_extension(
+    args: Vec<OsString>,
+    command_name: &str,
+    tool: &str,
+    binary: &str,
+    override_env: &str,
+    active_env: &str,
+    prepare: impl Fn(&mut std::process::Command),
+) -> ExitCode {
+    // Separate executable, not a shell or sourced project script. Keep its
+    // command parser authoritative and preserve stdio (including MCP).
+    if std::env::var_os(active_env).is_some() {
+        eprintln!("atto {command_name}: recursive extension dispatch refused");
+        return ExitCode::from(2);
+    }
+    let configured = std::env::var_os(override_env);
     let mut candidates = Vec::<OsString>::new();
     if let Some(path) = configured.as_ref() {
         if path.is_empty() {
-            eprintln!("atto {tool}: {override_env} must not be empty");
+            eprintln!("atto {command_name}: {override_env} must not be empty");
             return ExitCode::from(2);
         }
         candidates.push(path.clone());
     } else {
-        let name = component.binary();
+        let name = binary.to_owned();
         if let Ok(current) = std::env::current_exe() {
             if let Some(dir) = current.parent() {
                 candidates.push(dir.join(&name).into_os_string());
@@ -463,7 +543,7 @@ fn extension(
     }
     for executable in candidates {
         let mut command = std::process::Command::new(&executable);
-        command.args(&args.args);
+        command.args(&args).env(active_env, "1");
         prepare(&mut command);
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
@@ -474,12 +554,12 @@ fn extension(
                 continue
             }
             Err(error) => {
-                eprintln!("atto {tool}: cannot launch {tool} extension: {error}");
+                eprintln!("atto {command_name}: cannot launch {tool} extension: {error}");
                 return ExitCode::from(2);
             }
         }
     }
-    eprintln!("atto {tool}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
+    eprintln!("atto {command_name}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
 }
 

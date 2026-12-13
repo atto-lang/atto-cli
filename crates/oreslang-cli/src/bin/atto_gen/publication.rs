@@ -11,6 +11,23 @@ pub struct Original {
     permissions: fs::Permissions,
 }
 
+pub fn check(path: &Path, expected: &str) -> Result<(), String> {
+    let metadata = path
+        .symlink_metadata()
+        .map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
+    if !metadata.is_file() {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    if metadata.len() == expected.len() as u64 {
+        let existing = local_tool::read_file(path, expected.len())
+            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        if existing == expected.as_bytes() {
+            return Ok(());
+        }
+    }
+    Err(format!("{} differs from generated source", path.display()))
+}
+
 pub fn preflight(path: &Path, replace: bool) -> Result<Option<Original>, String> {
     match path.symlink_metadata() {
         Ok(_) if !replace => Err(format!("{} already exists", path.display())),

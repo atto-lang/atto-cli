@@ -117,7 +117,7 @@ printf '{"kind":"unit","schema":"atto-index-facts-v1","unit":"%s","outcome":"acc
     fs::set_permissions(&compiler, fs::Permissions::from_mode(0o700)).unwrap();
 
     for (flag, diagnostic) in [
-        ("--check", "fixture compiler rejected scaffold"),
+        ("--compiler-check", "fixture compiler rejected scaffold"),
         (
             "--index-facts",
             "compiler index facts do not identify accepted source",
@@ -196,4 +196,60 @@ fn replacement_refuses_symlinks_and_edits_made_during_checking() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("changed during generation"));
     assert_eq!(fs::read_to_string(path).unwrap(), "concurrent edit");
     assert_eq!(fs::read_dir(project.path()).unwrap().count(), 3);
+}
+
+#[test]
+fn preview_is_deterministic_and_never_creates_directories() {
+    let project = tempfile::tempdir().unwrap();
+    for (kind, extra) in [
+        ("module", &[][..]),
+        ("actor", &[][..]),
+        ("actor", &["--serial"][..]),
+    ] {
+        let mut args = vec![kind, "Example", "--dir", "generated"];
+        args.extend_from_slice(extra);
+        let mut preview_args = args.clone();
+        preview_args.push("--dry-run");
+        let first = gen(project.path(), &preview_args);
+        let second = gen(project.path(), &preview_args);
+        assert!(first.status.success() && second.status.success());
+        assert_eq!(first.stdout, second.stdout);
+        assert!(!project.path().join("generated").exists());
+        let written = gen(project.path(), &args);
+        assert!(written.status.success(), "{written:?}");
+        let path = project.path().join("generated/Example.atto");
+        assert_eq!(fs::read(&path).unwrap(), first.stdout);
+        fs::remove_dir_all(project.path().join("generated")).unwrap();
+    }
+}
+
+#[test]
+fn regeneration_check_detects_drift_without_overwriting() {
+    let project = tempfile::tempdir().unwrap();
+    let args = ["actor", "Worker", "--dir", "src"];
+    let check = ["actor", "Worker", "--dir", "src", "--check"];
+    let missing = gen(project.path(), &check);
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(!project.path().join("src").exists());
+    assert!(gen(project.path(), &args).status.success());
+    assert!(gen(project.path(), &check).status.success());
+    let path = project.path().join("src/Worker.atto");
+    let edited = b"// manually edited\n";
+    fs::write(&path, edited).unwrap();
+    assert_eq!(gen(project.path(), &check).status.code(), Some(2));
+    assert_eq!(gen(project.path(), &args).status.code(), Some(2));
+    assert_eq!(fs::read(&path).unwrap(), edited);
+    let preview = gen(
+        project.path(),
+        &["actor", "Worker", "--dir", "src", "--dry-run"],
+    );
+    assert!(preview.status.success());
+    assert_ne!(preview.stdout, edited);
+    assert_eq!(fs::read(&path).unwrap(), edited);
+    let conflicting = gen(
+        project.path(),
+        &["actor", "Worker", "--dir", "src", "--check", "--dry-run"],
+    );
+    assert_eq!(conflicting.status.code(), Some(2));
+    assert_eq!(fs::read(&path).unwrap(), edited);
 }

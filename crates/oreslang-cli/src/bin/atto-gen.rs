@@ -24,16 +24,24 @@ use std::time::Duration;
 )]
 struct Cli {
     /// Print the source without creating a project file.
-    #[arg(long, global = true)]
-    stdout: bool,
+    #[arg(
+        long,
+        visible_alias = "stdout",
+        global = true,
+        conflicts_with = "check"
+    )]
+    dry_run: bool,
+    /// Compare an existing file against the deterministic scaffold without modifying it.
+    #[arg(long, global = true, conflicts_with_all = ["ai", "replace", "compiler", "compiler_check"])]
+    check: bool,
     /// Check the scaffold with attoc before publishing it.
     #[arg(long, global = true)]
-    check: bool,
+    compiler_check: bool,
     /// Enable checking with this compiler (otherwise use ATTOC or attoc on PATH).
     #[arg(long, global = true, value_name = "EXECUTABLE")]
     compiler: Option<OsString>,
     /// Replace an existing file after saving its original in a local checkpoint.
-    #[arg(long, global = true, conflicts_with = "stdout")]
+    #[arg(long, global = true, conflicts_with = "dry_run")]
     replace: bool,
     #[command(flatten)]
     ai: ai::AiArgs,
@@ -48,7 +56,7 @@ enum Template {
         #[command(flatten)]
         target: Target,
         /// Check and write the program, then print its AttoIndex facts as JSONL.
-        #[arg(long, conflicts_with = "stdout")]
+        #[arg(long, conflicts_with_all = ["dry_run", "check"])]
         index_facts: bool,
     },
     /// Create a named module with an example public function.
@@ -287,7 +295,10 @@ fn run(cli: Cli) -> Result<(), String> {
         .index_facts
         .then(|| index_unit(&path))
         .transpose()?;
-    let original = if cli.stdout {
+    if cli.check {
+        return publication::check(&path, &scaffold.render(scaffold.body));
+    }
+    let original = if cli.dry_run {
         None
     } else {
         publication::preflight(&path, cli.replace)?
@@ -298,14 +309,17 @@ fn run(cli: Cli) -> Result<(), String> {
     } else {
         scaffold.render(scaffold.body)
     };
-    let facts =
-        if cli.check || cli.compiler.is_some() || cli.ai.ai.is_some() || scaffold.index_facts {
-            check_source(&cli, &filename, &source, &scaffold.entry, unit.as_deref())?
-        } else {
-            None
-        };
+    let facts = if cli.compiler_check
+        || cli.compiler.is_some()
+        || cli.ai.ai.is_some()
+        || scaffold.index_facts
+    {
+        check_source(&cli, &filename, &source, &scaffold.entry, unit.as_deref())?
+    } else {
+        None
+    };
     let mut stdout = io::stdout().lock();
-    if cli.stdout {
+    if cli.dry_run {
         return stdout
             .write_all(source.as_bytes())
             .and_then(|_| stdout.flush())

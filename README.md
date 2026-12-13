@@ -73,7 +73,7 @@ continue to support explicit overrides and existing sibling or PATH lookup.
 ### Scaffold source with `atto gen`
 
 ```sh
-atto gen program demo --dir src --check
+atto gen program demo --dir src --compiler-check
 atto gen module billing --dir src
 atto gen actor Counter --dir src
 atto gen actor SerialCounter --dir src --serial
@@ -81,10 +81,13 @@ atto gen actor SerialCounter --dir src --serial
 
 The templates produce one `.atto` file and print its path. Modules and actors
 capitalize the first letter of the supplied name in the declaration. The
-default directory is the current directory. Existing files cause an error.
-Use `--stdout` to preview the exact source without creating any project files.
+default directory is the current directory. Generation creates a new file
+unless you explicitly select replacement.
+Use `--dry-run` (also `--stdout`) to preview the exact source without creating
+any project files. Use `--check` to compare an existing regular file with the
+deterministic scaffold. A missing or changed file returns status 2.
 
-`--check` runs `attoc --check` before writing the file or printing a preview.
+`--compiler-check` runs `attoc --check` before writing the file or printing a preview.
 Set `ATTOC` to select the compiler or supply `--compiler PATH`, which also
 enables checking. Modules and actors are checked with a temporary entry point
 that uses the generated declaration. The emitted source contains only the
@@ -113,7 +116,7 @@ Normal generation creates a new file. To replace an existing regular file
 with a scaffold, pass `--replace`.
 
 ```sh
-atto gen program demo --dir src --replace --check
+atto gen program demo --dir src --replace --compiler-check
 ```
 
 The generator moves the live original to a uniquely named
@@ -192,6 +195,22 @@ broken explicit override. Examples: `atto coverage list-maps runtime.sqlite`,
 full compile/test workflow remains pending backend support.
 
 The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`, a sibling binary, or PATH. Both commands support the local web console (`serve`) in their respective installed extensions. No web or SQLite dependencies are linked into guest programs.
+
+### Deployment planning extension
+
+`atto deploy plan INPUT.json` delegates to `atto-topology upgrade-plan` from
+[Atto Deploy Stack](https://github.com/atto-lang/atto-deploy-stack.rs/pull/38).
+Install a build with that planner, or set `ATTO_TOPOLOGY_CLI` to its executable.
+It emits advisory JSON from a supplied supervisor snapshot, including the
+child roots affected by the restart policy.
+
+`atto deploy plan --live INPUT.json` reads the exact target and candidate
+descriptor from the input file. The topology extension fetches current
+supervisor inventory through the read-only planning API. Set
+`ATTO_CONTROL_URL` and `ATTO_CONTROL_TOKEN` for that mode, and use an extension
+build with `upgrade-plan-live` support.
+
+### Debugger extension
 
 The same dispatcher supports `atto debugger` via the separately installed
 `atto-debugger` binary (explicit `ATTO_DEBUGGER_CLI`, sibling, then PATH).
