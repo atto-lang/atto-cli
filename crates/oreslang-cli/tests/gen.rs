@@ -144,3 +144,56 @@ printf '{"kind":"unit","schema":"atto-index-facts-v1","unit":"%s","outcome":"acc
         assert!(!project.path().join("src").exists(), "{result:?}");
     }
 }
+
+#[test]
+fn replacement_checkpoints_exact_bytes_without_a_vcs() {
+    let project = tempfile::tempdir().unwrap();
+    let path = project.path().join("hello.atto");
+    let original = b"// Work in progress\r\nfnc main(): int { return 17; }";
+    fs::write(&path, original).unwrap();
+    let result = gen(project.path(), &["program", "hello", "--replace"]);
+    assert!(result.status.success(), "{result:?}");
+    assert_ne!(fs::read(&path).unwrap(), original);
+    let checkpoints: Vec<_> = fs::read_dir(project.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir())
+        .collect();
+    assert_eq!(checkpoints.len(), 1);
+    assert_eq!(fs::read(checkpoints[0].join("original")).unwrap(), original);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("original saved at"));
+}
+
+#[cfg(unix)]
+#[test]
+fn replacement_refuses_symlinks_and_edits_made_during_checking() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let project = tempfile::tempdir().unwrap();
+    let path = project.path().join("hello.atto");
+    let other = project.path().join("untouched");
+    fs::write(&other, "original").unwrap();
+    symlink(&other, &path).unwrap();
+    let result = gen(project.path(), &["program", "hello", "--replace"]);
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(path.symlink_metadata().unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(&other).unwrap(), "original");
+
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "original").unwrap();
+    let compiler = project.path().join("fixture");
+    fs::write(
+        &compiler,
+        "#!/bin/sh\nprintf 'concurrent edit' > hello.atto\n",
+    )
+    .unwrap();
+    fs::set_permissions(&compiler, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = gen(
+        project.path(),
+        &["program", "hello", "--replace", "--compiler", "./fixture"],
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("changed during generation"));
+    assert_eq!(fs::read_to_string(path).unwrap(), "concurrent edit");
+    assert_eq!(fs::read_dir(project.path()).unwrap().count(), 3);
+}

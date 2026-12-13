@@ -107,6 +107,74 @@ compiler's single-file facts mode. After editing the source, use
 `atto index update .` with the same compatible compiler to refresh the
 workspace index.
 
+#### Replace a file with a checkpoint
+
+Normal generation creates a new file. To replace an existing regular file
+with a scaffold, pass `--replace`.
+
+```sh
+atto gen program demo --dir src --replace --check
+```
+
+The generator moves the live original to a uniquely named
+`.atto-gen-backup-*/original` checkpoint next to the destination before
+publishing. It reports the recovery path on stderr. The checkpoint keeps
+uncommitted work and works inside or outside any version control system.
+Generation leaves the repository's commits, index, and stash alone.
+If the destination changes during generation, the command fails and
+preserves the changed bytes. Symlinks and other non-regular destinations
+are refused in replacement mode.
+
+#### Complete a scaffold with a model
+
+Create `.atto.ai.toml` at the workspace root. Set `model` to a model
+installed on your local server or available through your provider's
+Chat Completions endpoint.
+
+```toml
+default_model = "local"
+
+[models.local]
+endpoint = "http://127.0.0.1:11434/v1/chat/completions"
+model = "your-installed-model"
+timeout_seconds = 60
+max_tokens = 1024
+
+[models.hosted]
+endpoint = "https://api.openai.com/v1/chat/completions"
+model = "your-chat-model"
+max_completion_tokens = 2048
+```
+
+`--ai TASK` opts in to a model request. Select another profile with
+`--ai-model PROFILE`, or use another configuration file with
+`--ai-config FILE`. Hosted endpoints require HTTPS and an exact URL match
+via `--ai-endpoint URL`. If the server needs a bearer key, select its
+environment variable with `--ai-key-env NAME`. The request follows the
+[Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+Use `max_tokens` for servers such as [Ollama](https://docs.ollama.com/api/openai-compatibility)
+that use that field. Without either token setting, the request sends
+`max_completion_tokens = 2048`.
+
+```sh
+atto gen program demo --ai 'Return the triangular number for 10.' --stdout
+atto index update .
+atto gen program client --dir src --ai 'Follow the error handling pattern in parse_input.' \
+  --context 'src/parser.atto::parse_input/1' --index-facts > client.facts.jsonl
+```
+
+The request contains the task, scaffold, and any explicitly requested index
+context. Repeat `--context` for up to four exact symbols or workspace-relative
+source locations. The generator queries the existing index and checks source
+freshness before sending it. Index context can include source excerpts,
+coverage gaps, and uncertain facts.
+
+The model fills the function or handler body. The generated unit must be
+self-contained. `attoc --check` runs in a temporary directory before the
+result is printed or written. A model failure, unavailable context, or failed
+check leaves the destination unchanged. Program scaffolds can still emit
+facts with `--index-facts` or use `--replace` with a checkpoint.
+
 Install the generator ahead of time with `atto toolchain install gen` from a
 release catalog that includes it. For a source checkout, build the launcher
 and its sibling generator with `cargo build --locked --bin atto --bin atto-gen`.

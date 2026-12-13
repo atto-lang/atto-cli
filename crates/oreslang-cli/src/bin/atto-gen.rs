@@ -1,3 +1,10 @@
+#[path = "atto_gen/ai.rs"]
+mod ai;
+#[path = "atto_gen/local_tool.rs"]
+mod local_tool;
+#[path = "atto_gen/publication.rs"]
+mod publication;
+
 use clap::{Args, Parser, Subcommand};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -5,10 +12,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
-use tempfile::NamedTempFile;
-
-const PROGRAM: &str = "fnc main(): int {\n  return 0;\n}\n";
+use std::process::{Command, ExitCode};
+use std::time::Duration;
 
 #[derive(Parser)]
 #[command(
@@ -27,6 +32,11 @@ struct Cli {
     /// Enable checking with this compiler (otherwise use ATTOC or attoc on PATH).
     #[arg(long, global = true, value_name = "EXECUTABLE")]
     compiler: Option<OsString>,
+    /// Replace an existing file after saving its original in a local checkpoint.
+    #[arg(long, global = true, conflicts_with = "stdout")]
+    replace: bool,
+    #[command(flatten)]
+    ai: ai::AiArgs,
     #[command(subcommand)]
     template: Template,
 }
@@ -90,16 +100,6 @@ fn declaration_name(name: &str) -> String {
     return declaration;
 }
 
-fn write_source(directory: &Path, path: &Path, source: &str) -> io::Result<()> {
-    fs::create_dir_all(directory)?;
-    let mut staging = NamedTempFile::new_in(directory)?;
-    staging.write_all(source.as_bytes())?;
-    staging
-        .persist_noclobber(path)
-        .map_err(|error| error.error)?;
-    Ok(())
-}
-
 fn index_unit(path: &Path) -> Result<String, String> {
     let mut parts = Vec::new();
     for component in path.components() {
@@ -118,7 +118,7 @@ fn index_unit(path: &Path) -> Result<String, String> {
 }
 
 fn check_source(
-    compiler: OsString,
+    cli: &Cli,
     filename: &str,
     source: &str,
     entry: &str,
@@ -129,8 +129,27 @@ fn check_source(
     fs::write(&staged, format!("{source}{entry}"))
         .map_err(|error| format!("could not stage {filename}: {error}"))?;
     let facts_path = scratch.path().join("facts.jsonl");
-    let mut command = Command::new(&compiler);
-    command.arg("--check").arg(&staged).stdin(Stdio::null());
+    let compiler = cli
+        .compiler
+        .clone()
+        .or_else(|| std::env::var_os("ATTOC"))
+        .unwrap_or_else(|| OsString::from("attoc"));
+    let mut program = PathBuf::from(&compiler);
+    if cli.ai.ai.is_some() && program.is_relative() && program.components().count() > 1 {
+        program = std::env::current_dir()
+            .map_err(|error| format!("could not find the workspace: {error}"))?
+            .join(program);
+    }
+    let mut command = Command::new(&program);
+    command.arg("--check");
+    if cli.ai.ai.is_some() {
+        command.current_dir(scratch.path()).arg(filename);
+    } else {
+        command.arg(&staged);
+    }
+    if let Some(key) = &cli.ai.ai_key_env {
+        command.env_remove(key);
+    }
     if let Some(unit) = unit {
         command
             .arg("--index")
@@ -138,9 +157,8 @@ fn check_source(
             .arg("--index-unit")
             .arg(unit);
     }
-    let output = command
-        .output()
-        .map_err(|error| format!("could not start compiler {compiler:?}: {error}"))?;
+    let output = local_tool::run(&mut command, 1024 * 1024, Duration::from_secs(60))
+        .map_err(|error| format!("could not check with compiler {compiler:?}: {error}"))?;
     // Keep the compiler's diagnostics off stdout, which can carry source or JSONL.
     let mut stderr = io::stderr().lock();
     let _ = stderr.write_all(&output.stdout);
@@ -156,9 +174,11 @@ fn check_source(
 }
 
 fn read_facts(path: &Path, unit: &str, source: &str) -> Result<String, String> {
-    let facts = fs::read_to_string(path)
+    let facts = local_tool::read_file(path, 4 * 1024 * 1024)
         .map_err(|error| format!("compiler did not produce readable index facts: {error}"))?;
-    let header: Value = serde_json::from_str(facts.lines().next().unwrap_or_default())
+    let facts = String::from_utf8(facts).map_err(|_| "compiler index facts must be UTF-8")?;
+    let mut lines = facts.lines();
+    let header: Value = serde_json::from_str(lines.next().unwrap_or_default())
         .map_err(|error| format!("invalid compiler index facts header: {error}"))?;
     let digest = format!("{:x}", Sha256::digest(source.as_bytes()));
     if header["kind"] != "unit"
@@ -171,47 +191,119 @@ fn read_facts(path: &Path, unit: &str, source: &str) -> Result<String, String> {
             "compiler index facts do not identify accepted source {unit}"
         ));
     }
+    let mut main = false;
+    for line in lines.filter(|line| !line.trim().is_empty()) {
+        let record: Value =
+            serde_json::from_str(line).map_err(|_| "malformed compiler index fact")?;
+        if !record["kind"]
+            .as_str()
+            .is_some_and(|kind| !kind.is_empty() && kind != "unit")
+        {
+            return Err("invalid compiler index fact kind".into());
+        }
+        main |= record["kind"] == "function" && record["qname"] == "main" && record["arity"] == 0;
+    }
+    if !main {
+        return Err("compiler index facts are missing the program entry point".into());
+    }
     Ok(facts)
 }
 
-fn run(cli: Cli) -> Result<(), String> {
-    let (target, source, entry, index_facts) = match cli.template {
+struct Scaffold<'a> {
+    target: &'a Target,
+    before: String,
+    body: &'static str,
+    indent: &'static str,
+    after: &'static str,
+    entry: String,
+    index_facts: bool,
+}
+
+impl Scaffold<'_> {
+    fn render(&self, body: &str) -> String {
+        let mut source = self.before.clone();
+        for line in body.lines() {
+            if !line.is_empty() {
+                source.push_str(self.indent);
+                source.push_str(line);
+            }
+            source.push('\n');
+        }
+        source.push_str(self.after);
+        source
+    }
+}
+
+fn scaffold(template: &Template) -> Scaffold<'_> {
+    match template {
         Template::Program {
             target,
             index_facts,
-        } => (target, PROGRAM.to_owned(), String::new(), index_facts),
+        } => Scaffold {
+            target,
+            before: "fnc main(): int {\n".into(),
+            body: "return 0;",
+            indent: "  ",
+            after: "}\n",
+            entry: String::new(),
+            index_facts: *index_facts,
+        },
         Template::Module(target) => {
             let name = declaration_name(&target.name);
-            let source = format!(
-                "define module {name} as\n  pub fnc identity(int value): int {{\n    return value;\n  }}\nend\n"
-            );
-            let entry = format!("\nfnc main(): int {{\n  return {name}.identity(0);\n}}\n");
-            (target, source, entry, false)
+            Scaffold {
+                target,
+                before: format!("define module {name} as\n  pub fnc identity(int value): int {{\n"),
+                body: "return value;",
+                indent: "    ",
+                after: "  }\nend\n",
+                entry: format!("\nfnc main(): int {{\n  return {name}.identity(0);\n}}\n"),
+                index_facts: false,
+            }
         }
         Template::Actor { target, serial } => {
             let name = declaration_name(&target.name);
-            let mode = if serial { "serial " } else { "" };
-            let source = format!(
-                "define {mode}actor {name} as\n  receive(ActorMail<int> message): void {{\n    return;\n  }}\nend\n"
-            );
-            let entry = format!(
-                "\nfnc main(): int {{\n  val worker = spawn {name}();\n  worker.send(0);\n  return 0;\n}}\n"
-            );
-            (target, source, entry, false)
+            let mode = if *serial { "serial " } else { "" };
+            Scaffold {
+                target,
+                before: format!("define {mode}actor {name} as\n  receive(ActorMail<int> message): void {{\n"),
+                body: "return;",
+                indent: "    ",
+                after: "  }\nend\n",
+                entry: format!(
+                    "\nfnc main(): int {{\n  val worker = spawn {name}();\n  worker.send(0);\n  return 0;\n}}\n"
+                ),
+                index_facts: false,
+            }
         }
-    };
-    let filename = format!("{}.atto", target.name);
-    let path = target.dir.join(&filename);
-    let unit = index_facts.then(|| index_unit(&path)).transpose()?;
-    let facts = if cli.check || cli.compiler.is_some() || index_facts {
-        let compiler = cli
-            .compiler
-            .or_else(|| std::env::var_os("ATTOC"))
-            .unwrap_or_else(|| OsString::from("attoc"));
-        check_source(compiler, &filename, &source, &entry, unit.as_deref())?
-    } else {
+    }
+}
+
+fn run(cli: Cli) -> Result<(), String> {
+    let scaffold = scaffold(&cli.template);
+    let filename = format!("{}.atto", scaffold.target.name);
+    let dir = &scaffold.target.dir;
+    let path = dir.join(&filename);
+    let unit = scaffold
+        .index_facts
+        .then(|| index_unit(&path))
+        .transpose()?;
+    let original = if cli.stdout {
         None
+    } else {
+        publication::preflight(&path, cli.replace)?
     };
+    let source = if let Some(task) = &cli.ai.ai {
+        let marked = scaffold.render("/* IMPLEMENT HERE */");
+        scaffold.render(&ai::complete(&cli.ai, task, &marked)?)
+    } else {
+        scaffold.render(scaffold.body)
+    };
+    let facts =
+        if cli.check || cli.compiler.is_some() || cli.ai.ai.is_some() || scaffold.index_facts {
+            check_source(&cli, &filename, &source, &scaffold.entry, unit.as_deref())?
+        } else {
+            None
+        };
     let mut stdout = io::stdout().lock();
     if cli.stdout {
         return stdout
@@ -219,13 +311,9 @@ fn run(cli: Cli) -> Result<(), String> {
             .and_then(|_| stdout.flush())
             .map_err(|error| format!("could not print source: {error}"));
     }
-    write_source(&target.dir, &path, &source).map_err(|error| {
-        if error.kind() == io::ErrorKind::AlreadyExists {
-            format!("{} already exists", path.display())
-        } else {
-            format!("could not create {}: {error}", path.display())
-        }
-    })?;
+    if let Some(backup) = publication::write(dir, &path, &source, original)? {
+        eprintln!("atto gen: original saved at {}", backup.display());
+    }
     let printed = match facts {
         Some(facts) => stdout.write_all(facts.as_bytes()),
         None => writeln!(stdout, "{}", path.display()),

@@ -18,6 +18,7 @@ const ZED_API: &str = "https://api.zpkg.net";
 const ZED_ARTIFACTS: &str = "https://registry.zpkg.net/v1/artifacts/";
 
 pub const COMPILER_ENV: &str = "ATTO_MANAGED_COMPILER";
+pub const GEN_LAUNCHER_ENV: &str = "ATTO_GEN_LAUNCHER";
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "kebab-case")]
