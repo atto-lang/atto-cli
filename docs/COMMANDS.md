@@ -1,6 +1,6 @@
 # Atto command catalog and installation
 
-The public CLI and shipped component executables are Rust programs. Use `atto commands` to inspect the top-level Rust command inventory without installing anything; `atto --help` describes the parser. Delegated components own their subcommand trees; `atto <command> --help` is the authoritative component help when installed. The list below distinguishes implemented routes from planned commands, not a promise that a release exists for every package.
+The public CLI and shipped component executables are Rust programs. Use `atto commands` or `atto commands --json` (schema `atto.command-routes.v1`) to inspect the top-level Rust command inventory without installing anything; `atto --help` describes the parser. Delegated components own their subcommand trees; `atto <command> --help` is the authoritative component help when installed. The list below distinguishes implemented routes from planned commands, not a promise that a release exists for every package.
 
 | Command | Executable | Component repository | Known subcommands / scope |
 |---|---|---|---|
@@ -18,9 +18,9 @@ The public CLI and shipped component executables are Rust programs. Use `atto co
 | atto check | atto | atto-cli; atto-check.rs extraction planned | compiler check |
 | atto borrow-check | atto | atto-cli | compiler CFG and external verifier orchestration |
 | atto lsp | atto | atto-cli | --stdio |
-| atto doctor | atto | atto-cli; separate atto-doctor.rs probe | compiler configuration |
+| atto doctor | atto | atto-cli; separate atto-doctor.rs probe | compiler configuration; `--inventory`, `--json`, `--require BACKEND` |
 | atto toolchain | atto | atto-cli | list, install, import |
-| atto commands | atto | atto-cli | read-only route inventory |
+| atto commands | atto | atto-cli | read-only route inventory; `--json` |
 | atto help, atto version | atto | atto-cli | built-in |
 
 Planned: venv/env (atto-venv.rs; existing atto-env compatibility route requires qualification), independent check, deploy and lsp components, and the semantic tooling roadmap in COMPONENT_RELEASES.md. Do not advertise their package routes as installed or operational until admitted.

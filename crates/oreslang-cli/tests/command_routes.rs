@@ -45,3 +45,41 @@ fn recursion_and_empty_explicit_override_refuse_new_extensions() {
         }
     }
 }
+
+#[test]
+fn catalog_json_matches_text_inventory_without_starting_components() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_atto"));
+    cli.env("ATTO_DEBUG_CLI", dir.path().join("missing"))
+        .env("ATTO_COMPONENTS_OFFLINE", "1")
+        .arg("commands");
+    let text = cli.output().unwrap();
+    let json = cli.arg("--json").output().unwrap();
+    assert!(text.status.success());
+    assert!(json.status.success());
+    assert!(json.stderr.is_empty());
+    let report: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(report["schema"], "atto.command-routes.v1");
+    let expected: Vec<_> = String::from_utf8(text.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let actual: Vec<_> = report["routes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            format!(
+                "atto {}\t{}\t{}",
+                row["command"].as_str().unwrap(),
+                row["executable"].as_str().unwrap(),
+                row["route"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert!(actual
+        .iter()
+        .any(|row| row.starts_with("atto debug\tatto-debug\t")));
+}

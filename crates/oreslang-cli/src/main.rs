@@ -55,7 +55,7 @@ enum Command {
     /// Compare saved event traces using atto-replay.
     Replay(ExtensionArgs),
     /// List command ownership and component installation routes.
-    Commands,
+    Commands(CommandCatalogArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -64,6 +64,13 @@ enum Command {
     Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
+}
+
+#[derive(Debug, Args)]
+struct CommandCatalogArgs {
+    /// Emit the versioned route inventory without launching or installing components.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -316,7 +323,7 @@ fn main() -> ExitCode {
             "ATTO_REPLAY_CLI",
             "ATTO_REPLAY_DISPATCH_ACTIVE",
         ),
-        Command::Commands => command_catalog(),
+        Command::Commands(args) => command_catalog(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Toolchain(args) => toolchain(args),
@@ -352,9 +359,30 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("help", "atto", "built-in"),
 ];
 
-fn command_catalog() -> ExitCode {
-    for (command, binary, route) in COMMAND_ROUTES {
-        println!("atto {command}\t{binary}\t{route}");
+fn command_catalog(args: CommandCatalogArgs) -> ExitCode {
+    if args.json {
+        let routes: Vec<_> = COMMAND_ROUTES
+            .iter()
+            .map(|&(command, executable, route)| {
+                serde_json::json!({
+                    "command": command,
+                    "executable": executable,
+                    "route": route,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "schema": "atto.command-routes.v1",
+                "evidence": "launcher inventory only; not release admission",
+                "routes": routes,
+            })
+        );
+    } else {
+        for (command, binary, route) in COMMAND_ROUTES {
+            println!("atto {command}\t{binary}\t{route}");
+        }
     }
     ExitCode::SUCCESS
 }
