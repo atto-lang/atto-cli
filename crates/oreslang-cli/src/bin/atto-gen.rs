@@ -99,7 +99,9 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
         }
         if key == "--dir" {
             let value = inline.or_else(|| operands.next().map(String::as_str));
-            if value.map_or(true, |v| v.is_empty() || (inline.is_none() && v.starts_with('-'))) {
+            if value.map_or(true, |v| {
+                v.is_empty() || (inline.is_none() && v.starts_with('-'))
+            }) {
                 return Err("--dir requires a nonempty directory value".into());
             }
         } else if inline.is_some() {
