@@ -50,11 +50,9 @@ Normal `atto check program.atto` continues to rely on each compiler's own fast, 
 
 The currently supported deep-analysis profile is a limited diagnostic CFG/SSA loan oracle, not proof of whole-program lifetimes, native guest execution or production backend parity. Missing tools or unverified checks fail closed. See [deep borrow verification and CI usage](docs/deep-borrow-check.md).
 
-## Source-free toolchain doctor preview
+## Rust toolchain doctor
 
-Run `python tools/atto.py doctor` to inspect tool availability on PATH, or `python tools/atto.py doctor --json --require rust --require wasm` to require a selected backend's tools. Missing required tools return exit code 2; output uses schema version 1 and does not expose executable paths. The command never runs detected binaries, invokes a compiler, or makes a runtime/parity claim. Build, run, test, and permission management remain unimplemented here.
-
-Use `python -m unittest discover -s tests -v` for this preview's deterministic host-only tests.
+Use `atto doctor` for the normal compiler configuration report, or `atto doctor --inventory --json --require rust --require wasm` for source-free PATH inventory. The inventory never executes detected tools. Missing required tools return 2. The Rust implementation replaces the former Python preview; the old script is retired. Detection is not proof of compiler, runtime, or backend availability beyond the reported PATH check.
 
 ## Legacy provenance and transfer verification
 

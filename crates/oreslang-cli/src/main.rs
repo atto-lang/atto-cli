@@ -1,4 +1,5 @@
 mod borrow_check;
+mod doctor_inventory;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_cli::backend::{
@@ -155,6 +156,15 @@ struct LspArgs {
 
 #[derive(Debug, Args)]
 struct DoctorArgs {
+    /// Inspect prerequisite tool availability without launching tools.
+    #[arg(long)]
+    inventory: bool,
+    /// Emit the inventory as versioned JSON.
+    #[arg(long, requires = "inventory")]
+    json: bool,
+    /// Require a backend's prerequisite tools (repeatable).
+    #[arg(long = "require", value_enum, requires = "inventory")]
+    required: Vec<doctor_inventory::Backend>,
     #[command(flatten)]
     backend: BackendArgs,
 }
@@ -603,6 +613,9 @@ fn version() -> ExitCode {
 }
 
 fn doctor(args: DoctorArgs) -> ExitCode {
+    if args.inventory {
+        return doctor_inventory::run(args.json, &args.required);
+    }
     let command = compiler_command(&args.backend);
     println!("oreslang {}", env!("CARGO_PKG_VERSION"));
     println!("diagnostic protocol: v{DIAGNOSTIC_PROTOCOL_VERSION}");
