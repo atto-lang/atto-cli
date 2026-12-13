@@ -52,7 +52,9 @@ The currently supported deep-analysis profile is a limited diagnostic CFG/SSA lo
 
 ## Rust toolchain doctor
 
-Use `atto doctor` for the normal compiler configuration report, or `atto doctor --inventory --json --require rust --require wasm` for source-free PATH inventory. The inventory never executes detected tools. Missing required tools return 2. The Rust implementation replaces the former Python preview; the old script is retired. Detection is not proof of compiler, runtime, or backend availability beyond the reported PATH check.
+`atto doctor` reports the selected compiler configuration. Use `atto doctor --inventory` for source-free prerequisite availability, or `atto doctor --json --require rust --require wasm` to require selected backend tools. Missing requested tools return exit code 2; JSON retains schema version 1 and does not expose executable paths. This mode does not launch tools, invoke compilers or establish runtime parity. The former Python bootstrap CLI is retired; use the Rust executable.
+
+Build the launcher with `cargo build --locked --bin atto`. Run `cargo test --locked -p oreslang-cli --test doctor_inventory` for the inventory process contract. The standalone [atto-doctor.rs](https://github.com/atto-lang/atto-doctor.rs) compiler-location probe is a separate Rust extraction candidate; integrate the two Rust behaviors before removing the launcher fallback.
 
 ## Legacy provenance and transfer verification
 

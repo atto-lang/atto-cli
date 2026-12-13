@@ -1,11 +1,13 @@
-//! Host tool inventory only. No compiler or detected tool is executed.
-use std::{collections::BTreeMap, ffi::OsStr, path::Path, process::ExitCode};
-
-use clap::ValueEnum;
+//! Source-free prerequisite inventory. No compiler or guest code is executed.
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::process::ExitCode;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, ValueEnum)]
-pub(crate) enum Backend {
+const EVIDENCE: &str = "PATH lookup only; no compiler/build or guest execution performed";
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, clap::ValueEnum)]
+pub enum Backend {
     Forge,
     Java,
     Llvm,
@@ -15,6 +17,15 @@ pub(crate) enum Backend {
 }
 
 impl Backend {
+    const ALL: [Self; 6] = [
+        Self::Forge,
+        Self::Java,
+        Self::Llvm,
+        Self::Net,
+        Self::Rust,
+        Self::Wasm,
+    ];
+
     fn name(self) -> &'static str {
         match self {
             Self::Forge => "forge",
@@ -39,100 +50,110 @@ impl Backend {
 }
 
 #[derive(Serialize)]
-struct ToolStatus {
+struct Status {
     tools_found: BTreeMap<&'static str, bool>,
     all_tools_found: bool,
 }
 
 #[derive(Serialize)]
-struct Inventory {
+struct Report {
     schema_version: u32,
     evidence: &'static str,
-    backends: BTreeMap<&'static str, ToolStatus>,
-    missing_required: Vec<&'static str>,
+    backends: BTreeMap<&'static str, Status>,
+    missing_required: BTreeSet<&'static str>,
 }
 
-fn inventory(required: &[Backend], mut found: impl FnMut(&str) -> bool) -> Inventory {
-    let backends: BTreeMap<_, _> = Backend::value_variants()
+fn inventory(required: &[Backend], found: impl Fn(&str) -> bool) -> Report {
+    let mut backends = BTreeMap::new();
+    for backend in Backend::ALL {
+        let tools_found: BTreeMap<_, _> = backend
+            .tools()
+            .iter()
+            .map(|&tool| (tool, found(tool)))
+            .collect();
+        let all_tools_found = tools_found.values().all(|&present| present);
+        backends.insert(
+            backend.name(),
+            Status {
+                tools_found,
+                all_tools_found,
+            },
+        );
+    }
+    let missing_required = required
         .iter()
-        .map(|backend| {
-            let tools_found: BTreeMap<_, _> = backend
-                .tools()
-                .iter()
-                .map(|&tool| (tool, found(tool)))
-                .collect();
-            (
-                backend.name(),
-                ToolStatus {
-                    all_tools_found: tools_found.values().all(|&value| value),
-                    tools_found,
-                },
-            )
-        })
+        .map(|backend| backend.name())
+        .filter(|name| !backends[*name].all_tools_found)
         .collect();
-    let mut missing_required: Vec<_> = required
-        .iter()
-        .map(|b| b.name())
-        .filter(|name| !backends[name].all_tools_found)
-        .collect();
-    missing_required.sort_unstable();
-    missing_required.dedup();
-    Inventory {
+    Report {
         schema_version: 1,
-        evidence: "PATH lookup only; no compiler/build or guest execution performed",
+        evidence: EVIDENCE,
         backends,
         missing_required,
     }
 }
 
+#[cfg(unix)]
 fn executable(path: &Path) -> bool {
-    let Ok(meta) = path.metadata() else {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+fn on_path(tool: &str) -> bool {
+    let Some(paths) = std::env::var_os("PATH") else {
         return false;
     };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.is_file() && meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        meta.is_file()
-    }
-}
-
-fn available(name: &str, paths: Option<&OsStr>) -> bool {
-    paths.is_some_and(|paths| {
-        std::env::split_paths(paths).any(|dir| {
-            if dir.as_os_str().is_empty() {
-                return false;
+    #[cfg(windows)]
+    let extensions = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    std::env::split_paths(&paths)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .any(|dir| {
+            #[cfg(windows)]
+            {
+                extensions
+                    .split(';')
+                    .filter(|ext| !ext.is_empty())
+                    .any(|ext| executable(&dir.join(format!("{tool}{ext}"))))
             }
-            executable(&dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+            #[cfg(not(windows))]
+            {
+                executable(&dir.join(tool))
+            }
         })
-    })
 }
 
-pub(crate) fn run(json: bool, required: &[Backend]) -> ExitCode {
-    let paths = std::env::var_os("PATH");
-    let report = inventory(required, |name| available(name, paths.as_deref()));
+pub fn run(json: bool, required: &[Backend]) -> ExitCode {
+    let report = inventory(required, on_path);
     if json {
         println!(
             "{}",
-            serde_json::to_string(&report).expect("serialize inventory")
+            serde_json::to_string_pretty(&report).expect("inventory report must serialize")
         );
     } else {
-        for (name, status) in &report.backends {
-            let tools = status
+        for (backend, status) in &report.backends {
+            let found = status
                 .tools_found
                 .iter()
-                .map(|(name, found)| format!("{name}={}", if *found { "found" } else { "missing" }))
+                .map(|(name, ok)| format!("{name}={}", if *ok { "found" } else { "missing" }))
                 .collect::<Vec<_>>()
                 .join(", ");
-            println!("{name}: {tools}");
+            println!("{backend}: {found}");
         }
         if !report.missing_required.is_empty() {
             println!(
                 "Missing requested toolchains: {}",
-                report.missing_required.join(", ")
+                report
+                    .missing_required
+                    .iter()
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
         }
         println!("{}", report.evidence);
@@ -149,20 +170,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn source_free_inventory_is_deterministic_and_deduplicates_requirements() {
-        let report = inventory(
-            &[Backend::Rust, Backend::Wasm, Backend::Java, Backend::Java],
-            |tool| matches!(tool, "cargo" | "rustc" | "node"),
-        );
-        assert!(report.backends["rust"].all_tools_found);
-        assert!(report.backends["wasm"].all_tools_found);
-        assert!(!report.backends["java"].all_tools_found);
-        assert_eq!(report.missing_required, ["java"]);
-        let value = serde_json::to_value(report).unwrap();
+    fn reports_only_availability_and_preserves_schema() {
+        let report = inventory(&[Backend::Rust, Backend::Wasm], |tool| {
+            matches!(tool, "cargo" | "rustc" | "node")
+        });
+        let value = serde_json::to_value(&report).unwrap();
         assert_eq!(value["schema_version"], 1);
-        assert!(value["evidence"]
-            .as_str()
-            .unwrap()
-            .contains("no compiler/build"));
+        assert_eq!(value["evidence"], EVIDENCE);
+        assert_eq!(value["backends"]["rust"]["all_tools_found"], true);
+        assert_eq!(value["backends"]["wasm"]["all_tools_found"], true);
+        assert_eq!(value["backends"]["java"]["all_tools_found"], false);
+        assert_eq!(value["missing_required"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn required_missing_is_deduplicated_and_ordered() {
+        let report = inventory(
+            &[Backend::Java, Backend::Forge, Backend::Java, Backend::Rust],
+            |tool| matches!(tool, "cargo" | "rustc"),
+        );
+        assert_eq!(
+            report.missing_required.into_iter().collect::<Vec<_>>(),
+            vec!["forge", "java"]
+        );
+    }
+
+    #[test]
+    fn no_required_tools_is_not_a_compiler_verdict() {
+        let report = inventory(&[], |_| false);
+        assert!(report.missing_required.is_empty());
+        assert!(report
+            .backends
+            .values()
+            .all(|status| !status.all_tools_found));
+        assert!(report
+            .evidence
+            .contains("no compiler/build or guest execution"));
     }
 }

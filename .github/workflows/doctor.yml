@@ -1,11 +1,11 @@
-name: Rust toolchain doctor
+name: Atto CLI bootstrap doctor
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   doctor:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -15,6 +15,9 @@ jobs:
         env:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-      - run: cargo test --locked -p oreslang-cli --bin atto doctor_inventory
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249
+        with:
+          toolchain: 1.78.0
+      - run: cargo test --locked -p oreslang-cli doctor_inventory
       - run: cargo test --locked -p oreslang-cli --test doctor_inventory
-      - run: cargo run --locked --bin atto -- doctor --inventory --json
+      - run: cargo run --locked --bin atto -- doctor --json --require rust
