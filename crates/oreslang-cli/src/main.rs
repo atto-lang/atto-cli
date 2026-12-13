@@ -199,14 +199,55 @@ fn main() -> ExitCode {
     // Forward help and version to extensions that own their command trees.
     let mut raw = std::env::args_os().skip(1);
     match raw.next().as_deref().and_then(OsStr::to_str) {
+        Some("test") => {
+            return test(TestArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("index") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Index,
+                "ATTO_INDEX_CLI",
+                "ATTO_INDEX_DISPATCH_ACTIVE",
+            )
+        }
+        Some("coverage") => {
+            return coverage(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
         Some("debug") => {
-            return extension(ExtensionArgs { args: raw.collect() }, Component::Debug, "ATTO_DEBUG_CLI", "ATTO_DEBUG_DISPATCH_ACTIVE");
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Debug,
+                "ATTO_DEBUG_CLI",
+                "ATTO_DEBUG_DISPATCH_ACTIVE",
+            );
         }
         Some("format") => {
-            return extension(ExtensionArgs { args: raw.collect() }, Component::Format, "ATTO_FORMAT_CLI", "ATTO_FORMAT_DISPATCH_ACTIVE");
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Format,
+                "ATTO_FORMAT_CLI",
+                "ATTO_FORMAT_DISPATCH_ACTIVE",
+            );
         }
         Some("replay") => {
-            return extension(ExtensionArgs { args: raw.collect() }, Component::Replay, "ATTO_REPLAY_CLI", "ATTO_REPLAY_DISPATCH_ACTIVE");
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Replay,
+                "ATTO_REPLAY_CLI",
+                "ATTO_REPLAY_DISPATCH_ACTIVE",
+            );
         }
         Some("debugger") => {
             return debugger(ExtensionArgs {
@@ -246,9 +287,24 @@ fn main() -> ExitCode {
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
         Command::Debugger(args) => debugger(args),
-        Command::Debug(args) => extension(args, Component::Debug, "ATTO_DEBUG_CLI", "ATTO_DEBUG_DISPATCH_ACTIVE"),
-        Command::Format(args) => extension(args, Component::Format, "ATTO_FORMAT_CLI", "ATTO_FORMAT_DISPATCH_ACTIVE"),
-        Command::Replay(args) => extension(args, Component::Replay, "ATTO_REPLAY_CLI", "ATTO_REPLAY_DISPATCH_ACTIVE"),
+        Command::Debug(args) => extension(
+            args,
+            Component::Debug,
+            "ATTO_DEBUG_CLI",
+            "ATTO_DEBUG_DISPATCH_ACTIVE",
+        ),
+        Command::Format(args) => extension(
+            args,
+            Component::Format,
+            "ATTO_FORMAT_CLI",
+            "ATTO_FORMAT_DISPATCH_ACTIVE",
+        ),
+        Command::Replay(args) => extension(
+            args,
+            Component::Replay,
+            "ATTO_REPLAY_CLI",
+            "ATTO_REPLAY_DISPATCH_ACTIVE",
+        ),
         Command::Commands => command_catalog(),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
@@ -265,7 +321,11 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("index", "atto-index", "managed or local"),
     ("debug", "atto-debug", "managed or local"),
     ("debugger", "atto-debugger", "managed or local"),
-    ("test", "atto-test", "managed or local; legacy oreslang-test fallback"),
+    (
+        "test",
+        "atto-test",
+        "managed or local; legacy oreslang-test fallback",
+    ),
     ("gen", "atto-gen", "managed or local"),
     ("coverage", "atto-coverage", "managed or local"),
     ("format", "atto-format", "managed or local"),
@@ -305,8 +365,14 @@ mod command_catalog_tests {
         catalog.sort_unstable();
         assert_eq!(names, catalog);
         for (command, binary, _) in COMMAND_ROUTES {
-            if let Some(component) = Component::value_variants().iter().find(|c| c.name() == *command) {
-                assert_eq!(component.binary(), format!("{binary}{}", std::env::consts::EXE_SUFFIX));
+            if let Some(component) = Component::value_variants()
+                .iter()
+                .find(|c| c.name() == *command)
+            {
+                assert_eq!(
+                    component.binary(),
+                    format!("{binary}{}", std::env::consts::EXE_SUFFIX)
+                );
             }
         }
     }

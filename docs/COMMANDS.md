@@ -27,13 +27,13 @@ Planned: venv/env (atto-venv.rs; existing atto-env compatibility route requires 
 
 ## Installation
 
-First install a qualified Rust launcher. The Homebrew formula generator and approved release artifacts are described in [DESKTOP_RELEASE.md](DESKTOP_RELEASE.md). A public tap and release must exist before the documented future brew install command works; no tap or production release is created by this change. For source development:
+First install a qualified Rust launcher. The Homebrew formula generator and approved release artifacts are described in [DESKTOP_RELEASE.md](DESKTOP_RELEASE.md). A public tap and release must exist before the documented future brew install command works; no tap or production release is created by this change. No public release or Homebrew tap was present at the audit date. Once a qualified formula is published at the canonical tap, the intended installation is `brew install atto-lang/cli/atto`; the exact tap and formula name require publication and clean-machine qualification. This is not an available command yet. For source development, from an approved checkout:
 
 ```sh
-cargo install --locked --git https://github.com/atto-lang/atto-cli.git --bin atto --rev 3ae5c4ae20a304a14515e0f99d7f604e216679c3 oreslang-cli
+cargo install --locked --path crates/oreslang-cli --bin atto
 ```
 
-That source baseline predates the new route inventory and may lack a managed catalog; use the qualified new release when available. With a catalog-bearing release:
+Source builds may lack a managed catalog. With a catalog-bearing release:
 
 ```sh
 atto commands
