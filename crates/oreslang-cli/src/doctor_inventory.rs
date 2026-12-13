@@ -199,12 +199,7 @@ mod tests {
     fn no_required_tools_is_not_a_compiler_verdict() {
         let report = inventory(&[], |_| false);
         assert!(report.missing_required.is_empty());
-        assert!(report
-            .backends
-            .values()
-            .all(|status| !status.all_tools_found));
-        assert!(report
-            .evidence
-            .contains("no compiler/build or guest execution"));
+        assert!(report.backends.values().all(|status| !status.all_tools_found));
+        assert!(report.evidence.contains("no compiler/build or guest execution"));
     }
 }
