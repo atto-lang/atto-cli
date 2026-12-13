@@ -239,4 +239,48 @@ mod tests {
         wrong["subject"] = serde_json::json!("other");
         assert!(interpret(p, SOURCE, Some(1), b"", &encode(&wrong)).is_err());
     }
+
+    #[test]
+    fn bounded_unicode_coordinate_reference() {
+        // Compare the production byte-to-position mapping to a streaming
+        // reference cursor at every character boundary of a bounded corpus.
+        // CR is a column; LF starts a new line. Supplementary characters
+        // consume two UTF-16 code units. EOF is a legal boundary.
+        let alphabet = ['a', 'é', '中', '😀', '\r', '\n'];
+        let mut worlds = 0usize;
+        let mut boundaries = 0usize;
+        for len in 0..=5u32 {
+            for mut n in 0..alphabet.len().pow(len) {
+                let mut source = String::new();
+                for _ in 0..len {
+                    source.push(alphabet[n % alphabet.len()]);
+                    n /= alphabet.len();
+                }
+                let mut cursor = 0usize;
+                let (mut line, mut column) = (1u32, 1u32);
+                for c in source.chars() {
+                    let got = position(&source, cursor).unwrap();
+                    assert_eq!((got.line, got.column), (line, column));
+                    boundaries += 1;
+                    for interior in 1..c.len_utf8() {
+                        assert!(position(&source, cursor + interior).is_none());
+                    }
+                    cursor += c.len_utf8();
+                    if c == '\n' {
+                        line += 1;
+                        column = 1;
+                    } else {
+                        column += if u32::from(c) > 0xffff { 2 } else { 1 };
+                    }
+                }
+                let got = position(&source, cursor).unwrap();
+                assert_eq!((got.line, got.column), (line, column));
+                boundaries += 1;
+                assert!(position(&source, cursor + 1).is_none());
+                worlds += 1;
+            }
+        }
+        assert_eq!(worlds, 9331);
+        assert_eq!(boundaries, 54121);
+    }
 }
