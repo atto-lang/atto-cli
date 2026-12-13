@@ -49,6 +49,11 @@ enum Command {
     Index(ExtensionArgs),
     /// Inspect offline diagnostic captures using the separately installed debugger.
     Debugger(ExtensionArgs),
+    /// Manage project environments with the standalone environment manager.
+    #[command(visible_alias = "venv")]
+    Env(ExtensionArgs),
+    /// Delegate an explicit development environment command.
+    Develop(ExtensionArgs),
     /// Delegate live debugging to atto-debug.
     Debug(ExtensionArgs),
     /// Format Atto source using the standalone Rust formatter.
@@ -227,6 +232,16 @@ fn main() -> ExitCode {
     // Forward help and version to extensions that own their command trees.
     let mut raw = std::env::args_os().skip(1);
     match raw.next().as_deref().and_then(OsStr::to_str) {
+        Some("env" | "venv") => {
+            return environment(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("develop") => {
+            return develop(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
         Some("test") => {
             return test(TestArgs {
                 args: raw.collect(),
@@ -315,6 +330,8 @@ fn main() -> ExitCode {
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
         Command::Debugger(args) => debugger(args),
+        Command::Env(args) => environment(args),
+        Command::Develop(args) => develop(args),
         Command::Debug(args) => extension(
             args,
             Component::Debug,
@@ -349,6 +366,8 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("index", "atto-index", "managed or local"),
     ("debug", "atto-debug", "managed or local"),
     ("debugger", "atto-debugger", "managed or local"),
+    ("env", "atto-env", "local; venv alias"),
+    ("develop", "atto-env", "local; forwards develop"),
     (
         "test",
         "atto-test",
@@ -647,6 +666,22 @@ fn gen(args: ExtensionArgs) -> ExitCode {
         "ATTO_GEN_CLI",
         "ATTO_GEN_DISPATCH_ACTIVE",
     )
+}
+
+fn environment(args: ExtensionArgs) -> ExitCode {
+    local_extension(
+        args.args,
+        "env",
+        "env",
+        &format!("atto-env{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_ENV_CLI",
+        "ATTO_ENV_DISPATCH_ACTIVE",
+    )
+}
+
+fn develop(mut args: ExtensionArgs) -> ExitCode {
+    args.args.insert(0, OsString::from("develop"));
+    environment(args)
 }
 
 fn debugger(args: ExtensionArgs) -> ExitCode {

@@ -22,8 +22,10 @@ The public CLI and shipped component executables are Rust programs. Use `atto co
 | atto toolchain | atto | atto-cli | list, install, import |
 | atto commands | atto | atto-cli | read-only route inventory; `--json` |
 | atto help, atto version | atto | atto-cli | built-in |
+| atto env / atto venv | atto-env | atto-venv.rs | local extension, component-owned help |
+| atto develop | atto-env | atto-venv.rs | forwards `develop` to the component |
 
-Planned: venv/env (atto-venv.rs; existing atto-env compatibility route requires qualification), independent check, deploy and lsp components, and the semantic tooling roadmap in COMPONENT_RELEASES.md. Do not advertise their package routes as installed or operational until admitted.
+Planned: managed environment release admission, independent check, deploy and lsp components, and the semantic tooling roadmap in COMPONENT_RELEASES.md. Do not advertise their package routes as installed or operational until admitted.
 
 ## Installation
 
