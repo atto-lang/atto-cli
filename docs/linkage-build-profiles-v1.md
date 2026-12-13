@@ -1,0 +1,30 @@
+# Linkage and incremental build profiles — draft CLI extension
+
+**PROPOSED / NOT_EXECUTED.** Stacked on [Zed-first build CLI #61](https://github.com/atto-lang/atto-cli/pull/61), complementary to [header linkage spec #717](https://github.com/atto-lang/atto-spec/pull/717). Do not create a second resolver, lock format, cache trust policy or production deployment authorization path.
+
+## Candidate UX
+
+    atto build --link=static
+    atto build --link=dynamic
+    atto build --link=mixed
+    atto build --emit=shared-library
+    atto build --emit=static-library
+    atto build --emit=interface
+    atto build --incremental --explain-rebuild
+    atto build --clean
+
+Exact spelling and combinations are reviewable proposals, not installed commands. Mixed means an explicit resolved per-edge policy, not silent fallback. Preserve existing defaults until compatibility review. If a target cannot satisfy requested linkage or AOT profile, reject before publication. Static archive and Windows import-library outputs are distinct. An interface is a typed build artifact, not a loadable image. Separate development fast-link, release LTO, strict real-time (static or independently qualified prebound dependencies), and unsupported embedded/browser modes. Linker selection must be explicit/pinned; lld/mold where compatible, not assumed cross-platform.
+
+## Build recipes and Zed
+
+Zed is the package dependency authority. Use its authenticated graph and exact pins, with no ambient search or new package resolver. Extend existing recipe identity via reviewed versioned stage witnesses, not an unversioned change to #61 vectors. Distinguish interface-generation, object-code generation, final link, and deployment closure. Each stage binds actual compiler/toolchain, target/runtime ABI, edition, flags, profile, source and dependency witness. Compile stage may reuse interface-only witnesses when justified; final static link includes archive/object digest; dynamic final link includes the platform import contract and required link-time inputs; deployment always binds exact admitted shared artifacts and transitive closure. Conservative invalidation remains the fallback until proven. Dependency changes never bypass existing source authorization, cache provenance or policy verification.
+
+## Explain mode and performance
+
+Return actual stage dispositions (reused, rebuilt, relinked, repackaged, unsupported, failed) with reason, logical unit identity and actual counters. Separate planned from observed work; no invented cache hit or timing. Reasons include source membership, API, ABI, embedded generic/inline/constant, target, toolchain, lock, authorization, missing witness and cache miss. Invalid source is rejection, not a successful hit. Cold and warm runs must produce equivalent guest semantics and rejection diagnostics. Measure parsing, type/borrow/effect checks, IR, codegen, linker, cache admission, total wall time and startup separately; report output/closure size, peak RSS and toolchain. Compare unchanged builds, app-only edits, provider implementation edits and interface edits. No speedup promises or automatic linker/optimization changes.
+
+## Deployment
+
+An unchanged dynamic consumer executable may need a newly approved closure and deployment. Never equate no recompilation with no redeployment. Pass build receipts and ABI evidence to the existing deployment dependency graph; preview affected components, not an authorization to deploy. Native library initialization must not precede required admission. Runtime loading is a separate profile. No new tokens, network access, permission grants, or runtime JIT.
+
+Acceptance: preserve #61 recipe/vector tests; add command validation and explain output tests, exact backend invocation and failure propagation, clean/incremental real guest comparison, and explicit unsupported target receipts. No implementation or benchmark evidence in this draft.
