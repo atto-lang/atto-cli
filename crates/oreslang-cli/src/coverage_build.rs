@@ -27,9 +27,15 @@ pub struct BuildArgs {
     /// New output file. Existing files are never overwritten.
     #[arg(short, long, value_name = "WASM")]
     output: PathBuf,
-    /// Explicit compiler executable implementing --coverage=functions.
+    /// Compiler executable implementing --coverage=functions (uses the pinned compiler when available).
     #[arg(long, value_name = "PROGRAM")]
-    compiler: OsString,
+    compiler: Option<OsString>,
+}
+
+impl BuildArgs {
+    pub fn needs_compiler(&self) -> bool {
+        return self.compiler.is_none();
+    }
 }
 
 fn invalid(s: &str) -> io::Error {
@@ -182,8 +188,12 @@ fn publish(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     Err(invalid("unable to allocate staging file"))
 }
-fn compile(args: BuildArgs) -> io::Result<()> {
-    if args.compiler.is_empty() {
+fn compile(args: BuildArgs, pinned_compiler: Option<OsString>) -> io::Result<()> {
+    let compiler = args
+        .compiler
+        .or(pinned_compiler)
+        .ok_or_else(|| invalid("specify --compiler or use a pinned toolchain"))?;
+    if compiler.is_empty() {
         return Err(invalid("compiler path is empty"));
     }
     let source = fs::canonicalize(&args.file)?;
@@ -196,7 +206,7 @@ fn compile(args: BuildArgs) -> io::Result<()> {
     let mode = match args.coverage {
         Mode::Functions => "--coverage=functions",
     };
-    let mut child = Command::new(&args.compiler)
+    let mut child = Command::new(compiler)
         .arg(mode)
         .arg(&source)
         .stdin(Stdio::null())
@@ -222,8 +232,8 @@ fn compile(args: BuildArgs) -> io::Result<()> {
     inventory(&bytes)?;
     publish(&args.output, &bytes)
 }
-pub fn run(args: BuildArgs) -> ExitCode {
-    match compile(args) {
+pub fn run(args: BuildArgs, pinned_compiler: Option<OsString>) -> ExitCode {
+    match compile(args, pinned_compiler) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("atto build: {e}");

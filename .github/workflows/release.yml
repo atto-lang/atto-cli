@@ -45,8 +45,25 @@ jobs:
       - name: Test workspace
         run: cargo test --workspace --locked
 
+      - name: Check reviewed release component catalog
+        shell: bash
+        env:
+          COMPONENT_TARGET: ${{ matrix.target }}
+        run: |
+          catalog="packaging/components/catalogs/$COMPONENT_TARGET.json"
+          if [ -f "$catalog" ]; then
+            ATTO_COMPONENT_CATALOG="$GITHUB_WORKSPACE/$catalog" \
+              cargo test --locked -p oreslang-cli --lib --target "$COMPONENT_TARGET" \
+              embedded_catalog_matches_launcher_and_target
+            printf 'ATTO_COMPONENT_CATALOG=%s\n' "$GITHUB_WORKSPACE/$catalog" >> "$GITHUB_ENV"
+          fi
+
       - name: Build release binary
         run: cargo build --release --locked --bins --target ${{ matrix.target }}
+
+      - name: Qualify published components with the release launcher
+        if: env.ATTO_COMPONENT_CATALOG != ''
+        run: cargo test --release --locked -p oreslang-cli --target ${{ matrix.target }} --test release_toolchain -- --ignored --nocapture
 
       - name: Package Unix binary
         if: runner.os != 'Windows'
