@@ -41,7 +41,7 @@ jobs:
           z3 --version
           timeout 60 z3 -smt2 tests/mixed-linkage-stage-v1.smt2 > "$RUNNER_TEMP/solver.log" 2> "$RUNNER_TEMP/stderr"
           test ! -s "$RUNNER_TEMP/stderr"
-          printf '%s\n' unsat unsat unsat unsat unsat unsat sat sat sat > "$RUNNER_TEMP/expected"
+          printf '%s\n' static_edge_changes_link unsat embedded_change_invalidates_object unsat shared_import_change_invalidates_link unsat changed_artifact_invalidates_deployment unsat incomplete_witness_rejects_reuse unsat order_or_mode_changes_link unsat shared_body_update_control sat static_artifact_omission_mutant sat closure_omission_mutant sat > "$RUNNER_TEMP/expected"
           # Older Z3 versions indent result lines. Ignore horizontal whitespace only.
           sed -E 's/^[[:blank:]]+//;s/[[:blank:]]+$//' "$RUNNER_TEMP/solver.log" > "$RUNNER_TEMP/observed"
           diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/observed"
