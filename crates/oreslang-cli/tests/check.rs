@@ -387,6 +387,8 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
     fs::write(&source, "pub fnc main(): int { return 42; }\n").unwrap();
 
     for (body, expected) in [
+        ("exit 1", 2),
+        ("printf 'backend process failed\\n' >&2\nexit 1", 2),
         ("exit 2", 2),
         ("exit 127", 2),
         ("kill -TERM $$", 2),
@@ -414,8 +416,9 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|diagnostic| diagnostic["code"] == "ATTO-E-BACKEND-NO-VERDICT"),
-            expected == 2
+                .filter(|diagnostic| diagnostic["code"] == "ATTO-E-BACKEND-NO-VERDICT")
+                .count(),
+            usize::from(expected == 2)
         );
     }
 
