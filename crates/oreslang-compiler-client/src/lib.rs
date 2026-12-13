@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+/// Synthetic diagnostics report unavailable backend evidence, not source rejection.
+pub const BACKEND_NO_VERDICT: &str = "ATTO-E-BACKEND-NO-VERDICT";
+
 const DEFAULT_COMPILER_PROGRAM: &str = "oreslang-compiler";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -158,7 +161,9 @@ impl CompilerClient {
                 .find(|line| !line.trim().is_empty())
                 .unwrap_or("compiler backend failed without a diagnostic")
                 .trim();
-            diagnostics.push(Diagnostic::error(absolute.clone(), 1, 1, message));
+            let mut diagnostic = Diagnostic::error(absolute.clone(), 1, 1, message);
+            diagnostic.code = Some(BACKEND_NO_VERDICT.to_owned());
+            diagnostics.push(diagnostic);
         }
 
         Ok(CheckResult {

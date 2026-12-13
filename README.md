@@ -50,11 +50,11 @@ Normal `atto check program.atto` continues to rely on each compiler's own fast, 
 
 The currently supported deep-analysis profile is a limited diagnostic CFG/SSA loan oracle, not proof of whole-program lifetimes, native guest execution or production backend parity. Missing tools or unverified checks fail closed. See [deep borrow verification and CI usage](docs/deep-borrow-check.md).
 
-## Source-free toolchain doctor preview
+## Rust toolchain doctor
 
-Run `python tools/atto.py doctor` to inspect tool availability on PATH, or `python tools/atto.py doctor --json --require rust --require wasm` to require a selected backend's tools. Missing required tools return exit code 2; output uses schema version 1 and does not expose executable paths. The command never runs detected binaries, invokes a compiler, or makes a runtime/parity claim. Build, run, test, and permission management remain unimplemented here.
+`atto doctor` reports the selected compiler configuration. Use `atto doctor --inventory` for source-free prerequisite availability, or `atto doctor --json --require rust --require wasm` to require selected backend tools. Missing requested tools return exit code 2; JSON retains schema version 1 and does not expose executable paths. This mode does not launch tools, invoke compilers or establish runtime parity. The former Python bootstrap CLI is retired; use the Rust executable.
 
-Use `python -m unittest discover -s tests -v` for this preview's deterministic host-only tests.
+Build the launcher with `cargo build --locked --bin atto`. Run `cargo test --locked -p oreslang-cli --test doctor_inventory` for the inventory process contract. The standalone [atto-doctor.rs](https://github.com/atto-lang/atto-doctor.rs) compiler-location probe is a separate Rust extraction candidate; integrate the two Rust behaviors before removing the launcher fallback.
 
 ## Legacy provenance and transfer verification
 
@@ -140,3 +140,37 @@ SHA-256 in the launcher catalog.
 ### Experimental instrumented build
 
 `atto build main.atto --coverage=functions --compiler /path/to/attoc -o main.wasm` invokes the explicit trusted single-file Wasm compiler with the function-coverage flag and captures its stdout. Only an artifact with the expected function inventory and dense function exports is published to a new output path. Existing output is not replaced. Full coverage, raw compiler prefixes, generic build profiles and project orchestration are not supported by this slice. Artifact framing checks are not full Wasm validation or source provenance; the collector independently validates getter signatures. No guest dependency or mandatory JIT introduced.
+
+## Canonical CLI reference
+
+The [CLI specification](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/README.md) is the candidate authority for the public CLI contract; [language semantics](https://github.com/atto-lang/atto-spec) remain separate. Repository, command, binary and package names are distinct.
+
+| Public command | Owning component / current route in v1 |
+| --- | --- |
+| `atto build` | [atto-build.rs](https://github.com/atto-lang/atto-build.rs); built-in/managed wrapper until qualified extraction |
+| `atto run` | [atto-run.rs](https://github.com/atto-lang/atto-run.rs); built-in/managed wrapper |
+| `atto check` | [atto-check.rs](https://github.com/atto-lang/atto-check.rs); built-in |
+| `atto gen` | [atto-gen.rs](https://github.com/atto-lang/atto-gen.rs); managed/local extension |
+| `atto test` | [atto-test.rs](https://github.com/atto-lang/atto-test.rs); external harness/legacy alias |
+| `atto deploy` | [atto-deploy.rs](https://github.com/atto-lang/atto-deploy.rs); launcher planning |
+| `atto index` | [atto-index.rs](https://github.com/atto-lang/atto-index.rs); managed/local extension |
+| `atto coverage` | [atto-coverage.rs](https://github.com/atto-lang/atto-coverage.rs); managed/local extension |
+| `atto debugger` / `atto debug` | [atto-debugger.rs](https://github.com/atto-lang/atto-debugger.rs); capture extension / separate proposed integration |
+| `atto env` / `atto venv` | [atto-venv.rs](https://github.com/atto-lang/atto-venv.rs); preserve `atto-env`, canonical venv proposed |
+| `atto borrow-check` | [atto-borrow-checker.rs](https://github.com/atto-lang/atto-borrow-checker.rs); built-in orchestration |
+| `atto lsp` | [atto-lsp.rs](https://github.com/atto-lang/atto-lsp.rs); built-in |
+| `atto doctor`, `help`, `version`, `toolchain` | launcher; standalone help/toolchain candidates pending |
+| `atto docs`, `atto install` | proposed components; not registered |
+| `atto format` | [atto-format.rs](https://github.com/atto-lang/atto-format.rs); inventory omission in this spec revision; launcher route not qualified here |
+
+For installed components consult their own `--help` and README for supported flags; generic dispatch forwards native arguments unchanged and the component owns parsing. For managed releases use the reviewed exact-version catalog and [component releases](docs/COMPONENT_RELEASES.md); do not infer availability from a repository or descriptor. Standalone build/run/check/gen extraction must not displace working routes before qualification. `--help-all`, JSON help, `commands` and `docs` are proposed interfaces, not promises of implementation.
+
+### Specification and qualification
+
+Candidate v1 sources: [commands](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/commands-v1.md), [dispatch](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/dispatch-v1.md), [manifest/distribution](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/cli-manifest-v1.md), [Rust repository layout](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/repository-layout-v1.md), [conformance](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/conformance-v1.md). These are contract requirements, not release evidence. A CLI component owns its parser; generic launcher forwarding preserves native arguments and structured stdout. Managed installation requires a reviewed exact-version catalog, verified artifacts and qualified direct/launcher operation tests; layout/help alone is not qualification. Record unsupported and not-executed cases explicitly.
+
+### Detailed arguments and options
+
+The merged [command reference PR #70](https://github.com/atto-lang/atto-cli/pull/70) adds [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) with repository-local source/README evidence and outstanding qualification gaps. The reference records observed behavior, not an installed interface. Use it alongside the [central recovered command reference PR #6](https://github.com/atto-lang/atto-cli-spec.md/pull/6). Keep the local reference and central registry synchronized; do not duplicate or independently redefine flag semantics.
+
+For the delegated command catalog and component installation routes, see [Command catalog](docs/COMMANDS.md).

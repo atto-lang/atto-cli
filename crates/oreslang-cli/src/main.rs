@@ -1,4 +1,6 @@
 mod borrow_check;
+mod doctor_inventory;
+mod portable_check;
 mod workspace_plan;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -8,7 +10,7 @@ use oreslang_cli::backend::{
 };
 use oreslang_cli::components::{self, Component};
 use oreslang_cli::coverage_build;
-use oreslang_compiler_client::CompilerClient;
+use oreslang_compiler_client::{CompilerClient, BACKEND_NO_VERDICT};
 use oreslang_protocol::{CheckReport, Diagnostic, DiagnosticSeverity, DIAGNOSTIC_PROTOCOL_VERSION};
 use serde::Serialize;
 use std::ffi::{OsStr, OsString};
@@ -48,6 +50,19 @@ enum Command {
     Index(ExtensionArgs),
     /// Inspect offline diagnostic captures using the separately installed debugger.
     Debugger(ExtensionArgs),
+    /// Manage project environments with the standalone environment manager.
+    #[command(visible_alias = "venv")]
+    Env(ExtensionArgs),
+    /// Delegate an explicit development environment command.
+    Develop(ExtensionArgs),
+    /// Delegate live debugging to atto-debug.
+    Debug(ExtensionArgs),
+    /// Format Atto source using the standalone Rust formatter.
+    Format(ExtensionArgs),
+    /// Compare saved event traces using atto-replay.
+    Replay(ExtensionArgs),
+    /// List command ownership and component installation routes.
+    Commands(CommandCatalogArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -58,6 +73,13 @@ enum Command {
     Version,
     /// Preview affected units from explicitly supplied normalized workspace graphs.
     WorkspacePlan(workspace_plan::PlanArgs),
+}
+
+#[derive(Debug, Args)]
+struct CommandCatalogArgs {
+    /// Emit the versioned route inventory without launching or installing components.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -107,6 +129,11 @@ enum OutputFormat {
     Jsonl,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+enum DiagnosticProfile {
+    PortableJsonlV1,
+}
+
 #[derive(Debug, Args)]
 struct CheckArgs {
     /// AttoLang source files to check (.atto canonical; .ores remains compatible).
@@ -116,6 +143,10 @@ struct CheckArgs {
     /// Diagnostic output format.
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     format: OutputFormat,
+
+    /// Opt in to a restricted compiler diagnostic transport; not a full check.
+    #[arg(long, value_enum)]
+    diagnostic_profile: Option<DiagnosticProfile>,
 
     #[command(flatten)]
     permissions: PermissionArgs,
@@ -132,7 +163,7 @@ struct CheckArgs {
 /// main compiler and runtime distribution.
 #[derive(Debug, Args)]
 struct TestArgs {
-    #[arg(required = true, num_args = 1.., trailing_var_arg = true, allow_hyphen_values = true)]
+    #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true)]
     args: Vec<OsString>,
 }
 
@@ -158,6 +189,16 @@ struct LspArgs {
 
 #[derive(Debug, Args)]
 struct DoctorArgs {
+    /// Inspect prerequisite tool availability without executing any tool.
+    #[arg(long)]
+    inventory: bool,
+    /// Emit the source-free inventory as versioned JSON.
+    #[arg(long)]
+    json: bool,
+    /// Require a backend's prerequisite tools (repeatable; implies inventory).
+    #[arg(long, value_enum)]
+    require: Vec<doctor_inventory::Backend>,
+
     #[command(flatten)]
     backend: BackendArgs,
 }
@@ -194,6 +235,66 @@ fn main() -> ExitCode {
     // Forward help and version to extensions that own their command trees.
     let mut raw = std::env::args_os().skip(1);
     match raw.next().as_deref().and_then(OsStr::to_str) {
+        Some("env" | "venv") => {
+            return environment(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("develop") => {
+            return develop(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("test") => {
+            return test(TestArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("index") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Index,
+                "ATTO_INDEX_CLI",
+                "ATTO_INDEX_DISPATCH_ACTIVE",
+            )
+        }
+        Some("coverage") => {
+            return coverage(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("debug") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Debug,
+                "ATTO_DEBUG_CLI",
+                "ATTO_DEBUG_DISPATCH_ACTIVE",
+            );
+        }
+        Some("format") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Format,
+                "ATTO_FORMAT_CLI",
+                "ATTO_FORMAT_DISPATCH_ACTIVE",
+            );
+        }
+        Some("replay") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Replay,
+                "ATTO_REPLAY_CLI",
+                "ATTO_REPLAY_DISPATCH_ACTIVE",
+            );
+        }
         Some("debugger") => {
             return debugger(ExtensionArgs {
                 args: raw.collect(),
@@ -232,12 +333,122 @@ fn main() -> ExitCode {
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
         Command::Debugger(args) => debugger(args),
+        Command::Env(args) => environment(args),
+        Command::Develop(args) => develop(args),
+        Command::Debug(args) => extension(
+            args,
+            Component::Debug,
+            "ATTO_DEBUG_CLI",
+            "ATTO_DEBUG_DISPATCH_ACTIVE",
+        ),
+        Command::Format(args) => extension(
+            args,
+            Component::Format,
+            "ATTO_FORMAT_CLI",
+            "ATTO_FORMAT_DISPATCH_ACTIVE",
+        ),
+        Command::Replay(args) => extension(
+            args,
+            Component::Replay,
+            "ATTO_REPLAY_CLI",
+            "ATTO_REPLAY_DISPATCH_ACTIVE",
+        ),
+        Command::Commands(args) => command_catalog(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Toolchain(args) => toolchain(args),
         Command::Version => version(),
         Command::WorkspacePlan(args) => workspace_plan::run(args),
     };
+}
+
+// This inventory describes ownership, not release admission. The actual
+// pinned catalog remains the authority for downloadable packages.
+const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
+    ("build", "atto-build", "managed or built-in compatibility"),
+    ("run", "atto-run", "managed or built-in compatibility"),
+    ("index", "atto-index", "managed or local"),
+    ("debug", "atto-debug", "managed or local"),
+    ("debugger", "atto-debugger", "managed or local"),
+    ("env", "atto-env", "local; venv alias"),
+    ("develop", "atto-env", "local; forwards develop"),
+    (
+        "test",
+        "atto-test",
+        "managed or local; legacy oreslang-test fallback",
+    ),
+    ("gen", "atto-gen", "managed or local"),
+    ("coverage", "atto-coverage", "managed or local"),
+    ("format", "atto-format", "managed or local"),
+    ("replay", "atto-replay", "managed or local"),
+    ("deploy", "atto-topology", "local planning adapter only"),
+    ("check", "atto", "built-in"),
+    ("borrow-check", "atto", "built-in orchestration"),
+    ("lsp", "atto", "built-in"),
+    ("doctor", "atto", "built-in"),
+    ("toolchain", "atto", "built-in list/install/import"),
+    ("commands", "atto", "built-in inventory"),
+    ("version", "atto", "built-in"),
+    ("workspace-plan", "atto", "built-in unverified preview"),
+    ("help", "atto", "built-in"),
+];
+
+fn command_catalog(args: CommandCatalogArgs) -> ExitCode {
+    if args.json {
+        let routes: Vec<_> = COMMAND_ROUTES
+            .iter()
+            .map(|&(command, executable, route)| {
+                serde_json::json!({
+                    "command": command,
+                    "executable": executable,
+                    "route": route,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "schema": "atto.command-routes.v1",
+                "evidence": "launcher inventory only; not release admission",
+                "routes": routes,
+            })
+        );
+    } else {
+        for (command, binary, route) in COMMAND_ROUTES {
+            println!("atto {command}\t{binary}\t{route}");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod command_catalog_tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn catalog_covers_the_rust_parser_and_component_names() {
+        let parser = Cli::command();
+        let mut names: Vec<_> = parser.get_subcommands().map(|s| s.get_name()).collect();
+        if !names.contains(&"help") {
+            names.push("help");
+        }
+        names.sort_unstable();
+        let mut catalog: Vec<_> = COMMAND_ROUTES.iter().map(|row| row.0).collect();
+        catalog.sort_unstable();
+        assert_eq!(names, catalog);
+        for (command, binary, _) in COMMAND_ROUTES {
+            if let Some(component) = Component::value_variants()
+                .iter()
+                .find(|c| c.name() == *command)
+            {
+                assert_eq!(
+                    component.binary(),
+                    format!("{binary}{}", std::env::consts::EXE_SUFFIX)
+                );
+            }
+        }
+    }
 }
 
 fn toolchain(args: ToolchainArgs) -> ExitCode {
@@ -321,6 +532,9 @@ fn managed(
 }
 
 fn check(args: CheckArgs) -> ExitCode {
+    if args.diagnostic_profile == Some(DiagnosticProfile::PortableJsonlV1) {
+        return portable_check_profile(args);
+    }
     let client = CompilerClient::new(profiled_permissioned_compiler_command(
         &args.backend,
         &args.permissions,
@@ -333,32 +547,38 @@ fn check(args: CheckArgs) -> ExitCode {
     for file in &args.files {
         match client.check_file(file) {
             Ok(result) => {
-                let has_error = result
-                    .diagnostics
-                    .iter()
-                    .any(|item| item.severity == DiagnosticSeverity::Error);
+                let has_error = result.diagnostics.iter().any(|item| {
+                    item.severity == DiagnosticSeverity::Error
+                        && item.code.as_deref() != Some(BACKEND_NO_VERDICT)
+                });
                 failed |= !result.success || has_error;
                 let abnormal = !result.success && result.exit_code != Some(1);
                 if abnormal || (!result.success && !has_error) {
                     no_verdict = true;
-                    let mut diagnostic = Diagnostic::error(
-                        file.clone(),
-                        1,
-                        1,
-                        format!(
-                            "compiler did not produce a check verdict (exit {:?})",
-                            result.exit_code
-                        ),
-                    );
-                    diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
-                    diagnostics.push(diagnostic);
+                    if !result
+                        .diagnostics
+                        .iter()
+                        .any(|item| item.code.as_deref() == Some(BACKEND_NO_VERDICT))
+                    {
+                        let mut diagnostic = Diagnostic::error(
+                            file.clone(),
+                            1,
+                            1,
+                            format!(
+                                "compiler did not produce a check verdict (exit {:?})",
+                                result.exit_code
+                            ),
+                        );
+                        diagnostic.code = Some(BACKEND_NO_VERDICT.to_owned());
+                        diagnostics.push(diagnostic);
+                    }
                 }
                 diagnostics.extend(result.diagnostics);
             }
             Err(error) => {
                 no_verdict = true;
                 let mut diagnostic = Diagnostic::error(file.clone(), 1, 1, error.to_string());
-                diagnostic.code = Some("ATTO-E-BACKEND-NO-VERDICT".to_owned());
+                diagnostic.code = Some(BACKEND_NO_VERDICT.to_owned());
                 diagnostics.push(diagnostic);
             }
         }
@@ -451,6 +671,22 @@ fn gen(args: ExtensionArgs) -> ExitCode {
         "ATTO_GEN_CLI",
         "ATTO_GEN_DISPATCH_ACTIVE",
     )
+}
+
+fn environment(args: ExtensionArgs) -> ExitCode {
+    local_extension(
+        args.args,
+        "env",
+        "env",
+        &format!("atto-env{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_ENV_CLI",
+        "ATTO_ENV_DISPATCH_ACTIVE",
+    )
+}
+
+fn develop(mut args: ExtensionArgs) -> ExitCode {
+    args.args.insert(0, OsString::from("develop"));
+    environment(args)
 }
 
 fn debugger(args: ExtensionArgs) -> ExitCode {
@@ -600,6 +836,9 @@ fn version() -> ExitCode {
 }
 
 fn doctor(args: DoctorArgs) -> ExitCode {
+    if args.inventory || args.json || !args.require.is_empty() {
+        return doctor_inventory::run(args.json, &args.require);
+    }
     let command = compiler_command(&args.backend);
     println!("oreslang {}", env!("CARGO_PKG_VERSION"));
     println!("diagnostic protocol: v{DIAGNOSTIC_PROTOCOL_VERSION}");
@@ -763,6 +1002,24 @@ mod tests {
     }
 
     #[test]
+    fn test_launcher_accepts_empty_and_mode_arguments() {
+        for args in [
+            vec![],
+            vec!["--fuzz", "--seed", "42", "--cases", "2000"],
+            vec!["--race"],
+            vec!["--race", "--trace", "tests/traces/ordered.jsonl"],
+        ] {
+            let argv = ["atto", "test"].into_iter().chain(args.iter().copied());
+            let cli = Cli::try_parse_from(argv).expect("test runner arguments should parse");
+            let Command::Test(parsed) = cli.command else {
+                panic!("expected test command");
+            };
+            let expected: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+            assert_eq!(parsed.args, expected);
+        }
+    }
+
+    #[test]
     fn bare_scope_does_not_consume_source_file() {
         let cli = Cli::try_parse_from(["oreslang", "check", "--allow-read", "demo.ores"])
             .expect("permission CLI should parse");
@@ -890,4 +1147,37 @@ mod tests {
         assert!(rendered.contains(&"--deny-read=./data/secrets".to_owned()));
         assert!(rendered.contains(&"--allow-net=api.example.com:443".to_owned()));
     }
+}
+
+// Explicit profile selection only. It does not change normal permissioned
+// check, run, LSP or managed compiler dispatch and never retries legacy mode.
+fn portable_check_profile(args: CheckArgs) -> ExitCode {
+    let mut diagnostics = Vec::new();
+    let mut verdict = 0u8;
+    let permitted = args.profile.backend_args().is_empty()
+        && args.permissions.backend_args() == [OsString::from("--permission-check=runtime")]
+        && args.backend.compiler_args.is_empty()
+        && args
+            .backend
+            .compiler
+            .as_ref()
+            .is_some_and(|p| std::path::Path::new(p).is_absolute());
+    if !permitted {
+        for file in args.files {
+            diagnostics.push(portable_check::no_verdict(file,
+                "portable-jsonl-v1 requires an explicit absolute compiler executable, no prefix arguments, and the default runtime-only check policy with no additional permissions or build profile"));
+        }
+        emit(&diagnostics, args.format);
+        return ExitCode::from(2);
+    }
+    let compiler = compiler_command(&args.backend);
+    for file in args.files {
+        let (code, diagnostic) = portable_check::check(&compiler.program, &file);
+        verdict = verdict.max(code);
+        if let Some(item) = diagnostic {
+            diagnostics.push(item);
+        }
+    }
+    emit(&diagnostics, args.format);
+    ExitCode::from(verdict)
 }

@@ -387,6 +387,8 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
     fs::write(&source, "pub fnc main(): int { return 42; }\n").unwrap();
 
     for (body, expected) in [
+        ("exit 1", 2),
+        ("printf 'backend process failed\\n' >&2\nexit 1", 2),
         ("exit 2", 2),
         ("exit 127", 2),
         ("kill -TERM $$", 2),
@@ -414,8 +416,9 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|diagnostic| diagnostic["code"] == "ATTO-E-BACKEND-NO-VERDICT"),
-            expected == 2
+                .filter(|diagnostic| diagnostic["code"] == "ATTO-E-BACKEND-NO-VERDICT")
+                .count(),
+            usize::from(expected == 2)
         );
     }
 
@@ -428,6 +431,55 @@ fn check_distinguishes_backend_failures_from_source_rejection() {
     assert_eq!(output.status.code(), Some(2));
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["ok"], false);
+    assert_eq!(
+        report["diagnostics"][0]["code"],
+        "ATTO-E-BACKEND-NO-VERDICT"
+    );
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn portable_profile_requires_explicit_backend_and_preserves_no_verdict() {
+    let dir = temp_dir();
+    let source = dir.join("sample.atto");
+    fs::write(&source, "pub fnc main(): int { return 7; }\n").unwrap();
+    let compiler = fake_compiler(
+        &dir,
+        "test \"$#\" -eq 3\ntest \"$1\" = --diagnostic-format=jsonl\ntest \"$2\" = --check\nexit 0",
+    );
+    let invoke = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_atto"))
+            .args([
+                "check",
+                "--format=json",
+                "--diagnostic-profile=portable-jsonl-v1",
+                "--compiler",
+            ])
+            .arg(&compiler)
+            .args(extra)
+            .arg(&source)
+            .output()
+            .unwrap()
+    };
+    let ok = invoke(&[]);
+    assert_eq!(ok.status.code(), Some(0), "{ok:?}");
+    for flags in [
+        &["--allow-read"][..],
+        &["--strict-aot"][..],
+        &["--compiler-arg=unexpected"][..],
+    ] {
+        let out = invoke(flags);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            report["diagnostics"][0]["code"],
+            "ATTO-E-BACKEND-NO-VERDICT"
+        );
+    }
+    let _ = fake_compiler(&dir, "exit 1");
+    let out = invoke(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(
         report["diagnostics"][0]["code"],
         "ATTO-E-BACKEND-NO-VERDICT"
