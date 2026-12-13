@@ -115,7 +115,10 @@ pub(crate) fn run(json: bool, required: &[Backend]) -> ExitCode {
     let paths = std::env::var_os("PATH");
     let report = inventory(required, |name| available(name, paths.as_deref()));
     if json {
-        println!("{}", serde_json::to_string(&report).expect("serialize inventory"));
+        println!(
+            "{}",
+            serde_json::to_string(&report).expect("serialize inventory")
+        );
     } else {
         for (name, status) in &report.backends {
             let tools = status
@@ -127,7 +130,10 @@ pub(crate) fn run(json: bool, required: &[Backend]) -> ExitCode {
             println!("{name}: {tools}");
         }
         if !report.missing_required.is_empty() {
-            println!("Missing requested toolchains: {}", report.missing_required.join(", "));
+            println!(
+                "Missing requested toolchains: {}",
+                report.missing_required.join(", ")
+            );
         }
         println!("{}", report.evidence);
     }
@@ -144,15 +150,19 @@ mod tests {
 
     #[test]
     fn source_free_inventory_is_deterministic_and_deduplicates_requirements() {
-        let report = inventory(&[Backend::Rust, Backend::Wasm, Backend::Java, Backend::Java], |tool| {
-            matches!(tool, "cargo" | "rustc" | "node")
-        });
+        let report = inventory(
+            &[Backend::Rust, Backend::Wasm, Backend::Java, Backend::Java],
+            |tool| matches!(tool, "cargo" | "rustc" | "node"),
+        );
         assert!(report.backends["rust"].all_tools_found);
         assert!(report.backends["wasm"].all_tools_found);
         assert!(!report.backends["java"].all_tools_found);
         assert_eq!(report.missing_required, ["java"]);
         let value = serde_json::to_value(report).unwrap();
         assert_eq!(value["schema_version"], 1);
-        assert!(value["evidence"].as_str().unwrap().contains("no compiler/build"));
+        assert!(value["evidence"]
+            .as_str()
+            .unwrap()
+            .contains("no compiler/build"));
     }
 }

@@ -339,20 +339,19 @@ fn check(args: CheckArgs) -> ExitCode {
     for file in &args.files {
         match client.check_file(file) {
             Ok(result) => {
-                let has_error = result
-                    .diagnostics
-                    .iter()
-                    .any(|item| {
-                        item.severity == DiagnosticSeverity::Error
-                            && item.code.as_deref() != Some(BACKEND_NO_VERDICT)
-                    });
+                let has_error = result.diagnostics.iter().any(|item| {
+                    item.severity == DiagnosticSeverity::Error
+                        && item.code.as_deref() != Some(BACKEND_NO_VERDICT)
+                });
                 failed |= !result.success || has_error;
                 let abnormal = !result.success && result.exit_code != Some(1);
                 if abnormal || (!result.success && !has_error) {
                     no_verdict = true;
-                    if !result.diagnostics.iter().any(|item| {
-                        item.code.as_deref() == Some(BACKEND_NO_VERDICT)
-                    }) {
+                    if !result
+                        .diagnostics
+                        .iter()
+                        .any(|item| item.code.as_deref() == Some(BACKEND_NO_VERDICT))
+                    {
                         let mut diagnostic = Diagnostic::error(
                             file.clone(),
                             1,
@@ -786,9 +785,7 @@ mod tests {
             vec!["--race"],
             vec!["--race", "--trace", "tests/traces/ordered.jsonl"],
         ] {
-            let argv = ["atto", "test"]
-                .into_iter()
-                .chain(args.iter().copied());
+            let argv = ["atto", "test"].into_iter().chain(args.iter().copied());
             let cli = Cli::try_parse_from(argv).expect("test runner arguments should parse");
             let Command::Test(parsed) = cli.command else {
                 panic!("expected test command");
