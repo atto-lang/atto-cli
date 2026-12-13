@@ -7,15 +7,21 @@ use std::{fs, path::Path, process::Command};
 #[test]
 #[ignore = "requires an explicitly qualified real compiler adapter"]
 fn real_portable_backend() {
-    let compiler = std::env::var_os("ATTO_PORTABLE_COMPILER")
-        .expect("ATTO_PORTABLE_COMPILER is required");
+    let compiler =
+        std::env::var_os("ATTO_PORTABLE_COMPILER").expect("ATTO_PORTABLE_COMPILER is required");
     assert!(Path::new(&compiler).is_absolute());
     assert!(Path::new(&compiler).is_file());
     let tmp = tempfile::tempdir().unwrap();
     for (name, source) in [
         ("valid.atto", "pub fnc main(): int { return 7; }\n"),
-        ("invalid.atto", "pub fnc main(): int { return missing_name; }\n"),
-        ("unicode.atto", "// café\npub fnc main(): int { return missing_name; }\n"),
+        (
+            "invalid.atto",
+            "pub fnc main(): int { return missing_name; }\n",
+        ),
+        (
+            "unicode.atto",
+            "// café\npub fnc main(): int { return missing_name; }\n",
+        ),
         ("unsupported.atto", "pub fnc main(): int { return 1+2; }\n"),
     ] {
         fs::write(tmp.path().join(name), source).unwrap();
@@ -23,12 +29,23 @@ fn real_portable_backend() {
     let check = |files: &[&str], expected: i32| {
         let out = Command::new(env!("CARGO_BIN_EXE_atto"))
             .current_dir(tmp.path())
-            .args(["check", "--format=json", "--diagnostic-profile=portable-jsonl-v1", "--compiler"])
-            .arg(&compiler).args(files).output().unwrap();
+            .args([
+                "check",
+                "--format=json",
+                "--diagnostic-profile=portable-jsonl-v1",
+                "--compiler",
+            ])
+            .arg(&compiler)
+            .args(files)
+            .output()
+            .unwrap();
         assert_eq!(out.status.code(), Some(expected), "{files:?}: {out:?}");
         assert!(out.stderr.is_empty(), "{files:?}: {out:?}");
         let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-        report["diagnostics"].as_array().expect("diagnostic array").clone()
+        report["diagnostics"]
+            .as_array()
+            .expect("diagnostic array")
+            .clone()
     };
     assert!(check(&["valid.atto"], 0).is_empty());
     for (name, line) in [("invalid.atto", 1u64), ("unicode.atto", 2)] {
@@ -51,10 +68,19 @@ fn real_portable_backend() {
     assert_eq!(mixed.len(), 2);
     assert_eq!(mixed[0]["code"], "ATTO-E-NAME-UNRESOLVED");
     assert_eq!(mixed[1]["code"], "ATTO-E-BACKEND-NO-VERDICT");
-    let mut actual: Vec<_> = fs::read_dir(tmp.path()).unwrap()
-        .map(|entry| entry.unwrap().file_name()).collect();
+    let mut actual: Vec<_> = fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
     actual.sort();
-    let expected: Vec<_> = ["invalid.atto", "unicode.atto", "unsupported.atto", "valid.atto"]
-        .into_iter().map(std::ffi::OsString::from).collect();
+    let expected: Vec<_> = [
+        "invalid.atto",
+        "unicode.atto",
+        "unsupported.atto",
+        "valid.atto",
+    ]
+    .into_iter()
+    .map(std::ffi::OsString::from)
+    .collect();
     assert_eq!(actual, expected, "check must not emit a guest artifact");
 }
