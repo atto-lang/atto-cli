@@ -128,6 +128,9 @@ fn bundled_parser_uses_embedded_schema_and_explicit_arguments() {
         &["module", "Example", "--serial"][..],
         &["module", "Example", "--bogus"][..],
         &["module", "Example", "--dir"][..],
+        &["module", "Example", "--dir", "--dry-run"][..],
+        &["module", "Example", "--dir", "--"][..],
+        &["module", "Example", "--dir="][..],
         &["unknown", "module", "Example"][..],
     ] {
         let result = gen(project.path(), args);

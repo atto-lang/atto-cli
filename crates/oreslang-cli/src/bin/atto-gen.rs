@@ -63,6 +63,18 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
             .any(|k| std::env::var_os(k).is_some()) {
         return Err("permissive parser options are unavailable".into());
     }
+    // Preserve the previous CLI's required value contract. The upstream
+    // parser currently permits a missing --dir operand to fall back to ".".
+    // Reject malformed explicit directory flags before any generation.
+    for (i, arg) in argv.iter().enumerate().skip(2) {
+        if arg == "--" {
+            break;
+        }
+        if (arg == "--dir" && argv.get(i + 1).map_or(true, |next| next.is_empty() || next.starts_with('-')))
+            || arg == "--dir=" {
+            return Err("--dir requires a nonempty directory value".into());
+        }
+    }
     let parsed = parser.parse_structured(&argv, Some(path))
         .map_err(|_| "could not parse generator arguments")?;
     if !parsed.errors.is_empty() || !parsed.unknown_options.is_empty() {
