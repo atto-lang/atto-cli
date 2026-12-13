@@ -220,3 +220,86 @@ fn retry_requires_physical_retirement() {
 fn old_attempt_cannot_publish_result() {
     assert_eq!(explore(Mutation::Stale), Err("stale result"));
 }
+
+fn progress_rank(s: &State) -> usize {
+    s.iter()
+        .map(|job| {
+            let attempt = usize::from(job.attempt);
+            match job.phase {
+                Waiting => 4 * attempt,
+                Running => 4 * (attempt - 1) + 1,
+                Draining => {
+                    4 * (attempt - 1) + 2 + usize::from(job.after_drain == Some(Cancelled))
+                }
+                Verified | Failed | Cancelled | Blocked => 4 * usize::from(MAX) + 1,
+            }
+        })
+        .sum()
+}
+
+fn assert_failure_closure(s: &State, deps: &Deps) {
+    // Independent fixed-point reachability from final failure/cancellation.
+    let mut affected: HashSet<usize> = (0..N)
+        .filter(|&i| matches!(s[i].phase, Failed | Cancelled))
+        .collect();
+    loop {
+        let next: HashSet<usize> = (0..N)
+            .filter(|&i| affected.contains(&i) || deps[i].iter().any(|p| affected.contains(p)))
+            .collect();
+        if next == affected {
+            break;
+        }
+        affected = next;
+    }
+    for (i, job) in s.iter().enumerate() {
+        assert_eq!(
+            job.phase == Blocked,
+            affected.contains(&i) && !matches!(job.phase, Failed | Cancelled)
+        );
+        assert_eq!(job.after_drain.is_some(), job.phase == Draining);
+    }
+}
+
+#[test]
+fn retry_progress_modulo_duplicate_results() {
+    let bound = N * (4 * usize::from(MAX) + 1);
+    let mut counts = Counts::default();
+    let mut ignored = 0;
+    for mask in 0..8 {
+        let deps = graph(mask);
+        let initial = [Job::new(Waiting, 0); N];
+        let mut seen = HashSet::from([initial]);
+        let mut queue = VecDeque::from([initial]);
+        while let Some(s) = queue.pop_front() {
+            assert_failure_closure(&s, &deps);
+            let mut nonself = false;
+            for (i, job, event) in successors(s, &deps, Mutation::None) {
+                let mut t = s;
+                t[i] = job;
+                normalize(&mut t, &deps);
+                counts.transitions += 1;
+                if t == s {
+                    assert!(matches!(event, Event::Result(_)));
+                    ignored += 1;
+                } else {
+                    nonself = true;
+                    assert!(progress_rank(&t) > progress_rank(&s));
+                    assert!(progress_rank(&t) <= bound);
+                }
+                if seen.insert(t) {
+                    queue.push_back(t);
+                }
+            }
+            if !nonself {
+                assert_eq!(progress_rank(&s), bound);
+                counts.terminal += 1;
+            }
+        }
+        counts.states += seen.len();
+    }
+    assert_eq!(counts, Counts {
+        states: 7011, transitions: 25325, terminal: 1219,
+    });
+    assert!(ignored > 0);
+    println!("RETRY_RANK_PASS bound={bound} ignored_results={ignored}");
+}
