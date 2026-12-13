@@ -1,0 +1,40 @@
+name: Linkage stage witness reference
+on:
+  pull_request:
+    paths:
+      - 'tests/linkage_stage_witness_reference.py'
+      - 'tests/mixed_linkage_witness_reference.py'
+      - 'tests/mixed-linkage-stage-v1.smt2'
+      - '.github/workflows/linkage-stage-reference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify and execute synthetic stage witnesses
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git log -1 --format='SOURCE_HEAD_TREE %H %T'
+          test "$(git hash-object tests/linkage_stage_witness_reference.py)" = e5cdb60a48d32453b0640e1bff09f6d74f9f7e67
+          test "$(git hash-object tests/mixed_linkage_witness_reference.py)" = 3f7bca0ad71d588446296eff1eadc0ba0298558d
+          test "$(git hash-object tests/mixed-linkage-stage-v1.smt2)" = 78cc126ba138cc5e890ceddb318c4d3ea8d5cb6d
+          python3 tests/linkage_stage_witness_reference.py
+          python3 tests/mixed_linkage_witness_reference.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq z3
+          z3 --version
+          z3 -smt2 tests/mixed-linkage-stage-v1.smt2 | tee "$RUNNER_TEMP/solver.log"
+          printf '%s\n' unsat unsat unsat unsat unsat unsat sat sat sat > "$RUNNER_TEMP/expected"
+          grep -Ex 'unsat|sat|unknown' "$RUNNER_TEMP/solver.log" > "$RUNNER_TEMP/observed"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/observed"
+          git diff --exit-code HEAD --
