@@ -1,0 +1,36 @@
+[parse]
+allow_unknown = false
+positionals_env = "ATTO_GEN_POSITIONALS"
+unknown_options_env = "ATTO_GEN_UNKNOWN"
+errors_env = "ATTO_GEN_ERRORS"
+
+[flags.dir]
+env = "ATTO_GEN_DIR"
+aliases = ["dir"]
+type = "string"
+default = "."
+help = "Directory in which to create the .atto file."
+
+[flags.dry_run]
+env = "ATTO_GEN_DRY_RUN"
+aliases = ["dry-run"]
+type = "bool"
+help = "Print the generated source without creating files."
+
+[flags.check]
+env = "ATTO_GEN_CHECK"
+aliases = ["check"]
+type = "bool"
+help = "Check existing generated source without modifying it."
+
+[commands.module]
+help = "Create a named module with an example public function."
+
+[commands.actor]
+help = "Create an actor with a starter integer message handler."
+
+[commands.actor.flags.serial]
+env = "ATTO_GEN_SERIAL"
+aliases = ["serial"]
+type = "bool"
+help = "Receive one message at a time."
