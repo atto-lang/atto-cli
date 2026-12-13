@@ -216,13 +216,27 @@ fn index_context(args: &AiArgs) -> Result<Vec<Value>, String> {
     for target in &args.context {
         let resolved = index(args, &["resolve", target])?;
         let matched = exact_match(&resolved, target)?;
-        let result = index(args, &["context", matched, "general", "2400"])?;
+        let query_target = matched["key"].as_str().unwrap_or(target);
+        if query_target.starts_with('-') {
+            return Err(
+                "AttoIndex resolved to a key beginning with '-'; use a source location".into(),
+            );
+        }
+        let result = index(args, &["context", query_target, "general", "2400"])?;
         if resolved["snapshot"] != result["snapshot"]
             || context
                 .first()
                 .is_some_and(|first| first["snapshot"] != result["snapshot"])
         {
             return Err("AttoIndex changed while collecting context; retry".into());
+        }
+        let identity = if matched["kind"] == "location" {
+            json!({"kind": "location", "unit": matched["unit"], "line": matched["line"], "col": matched["col"]})
+        } else {
+            json!({"kind": matched["kind"], "key": matched["key"]})
+        };
+        if result["target"] != identity {
+            return Err("AttoIndex context identifies a different target".into());
         }
         if !result["sections"]["target"].is_object() {
             return Err(format!(
@@ -246,7 +260,7 @@ fn index_context(args: &AiArgs) -> Result<Vec<Value>, String> {
     Ok(context)
 }
 
-fn exact_match<'a>(resolved: &'a Value, target: &'a str) -> Result<&'a str, String> {
+fn exact_match<'a>(resolved: &'a Value, target: &str) -> Result<&'a Value, String> {
     let matches = resolved["matches"]
         .as_array()
         .map(Vec::as_slice)
@@ -268,7 +282,7 @@ fn exact_match<'a>(resolved: &'a Value, target: &'a str) -> Result<&'a str, Stri
             || function == Some(target)
             || function.is_some_and(|name| format!("{name}/{}", matched["arity"]) == target)
         {
-            return Ok(key);
+            return Ok(matched);
         }
     }
     if matched["kind"] == "location" {
@@ -279,7 +293,7 @@ fn exact_match<'a>(resolved: &'a Value, target: &'a str) -> Result<&'a str, Stri
                     .as_u64()
                     .is_some_and(|col| target == format!("{position}:{col}"))
             {
-                return Ok(target);
+                return Ok(matched);
             }
         }
     }

@@ -312,3 +312,57 @@ fn checked_ai_generation_with_real_index_and_compiler() {
         .unwrap()
         .contains("return 43;"));
 }
+
+#[cfg(unix)]
+#[test]
+fn mismatched_index_context_stays_local() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = tempfile::tempdir().unwrap();
+    let path = project.path();
+    let server = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    server.set_nonblocking(true).unwrap();
+    config(
+        path,
+        &format!(
+            "http://{}/v1/chat/completions",
+            server.local_addr().unwrap()
+        ),
+    );
+    let index = path.join("index fixture");
+    fs::write(
+        &index,
+        r#"#!/bin/sh
+case "$1" in
+    resolve) printf '%s\n' '{"total":1,"matches":[{"kind":"function","key":"a.atto::a/0"}],"snapshot":{"generation":"1"}}' ;;
+    context) printf '%s\n' '{"target":{"kind":"function","key":"b.atto::b/0"},"sections":{"target":{}},"snapshot":{"generation":"1"}}' ;;
+    status) printf '%s\n' '{"freshness":{"fresh":true},"snapshot":{"generation":"1"}}' ;;
+    *) exit 2 ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&index, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = atto(path)
+        .env("ATTO_INDEX_CLI", &index)
+        .args([
+            "gen",
+            "program",
+            "hello",
+            "--ai",
+            "Return 42.",
+            "--context",
+            "a.atto::a/0",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("identifies a different target"),
+        "{result:?}"
+    );
+    assert!(
+        matches!(server.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
+    );
+    assert!(!path.join("hello.atto").exists());
+}
