@@ -37,7 +37,9 @@ fn generator_direct_and_both_launcher_aliases_agree_without_path_tools() {
         let preview = invoke(&["actor", "Worker", "--dir", "src", "--dry-run"]);
         assert!(preview.status.success(), "{preview:?}");
         assert!(!work.join("src").exists());
-        assert!(invoke(&["actor", "Worker", "--dir", "src"]).status.success());
+        assert!(invoke(&["actor", "Worker", "--dir", "src"])
+            .status
+            .success());
         let path = work.join("src/Worker.atto");
         let bytes = fs::read(&path).unwrap();
         assert_eq!(bytes, preview.stdout);
@@ -54,7 +56,9 @@ fn generator_direct_and_both_launcher_aliases_agree_without_path_tools() {
             Some(2)
         );
         assert_eq!(
-            invoke(&["module", "../outside", "--dir", "src"]).status.code(),
+            invoke(&["module", "../outside", "--dir", "src"])
+                .status
+                .code(),
             Some(2)
         );
         assert_eq!(fs::read(&path).unwrap(), bytes);
