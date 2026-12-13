@@ -206,6 +206,25 @@ fn explicit_permission_arguments_survive_ambient_grant_attempts() {
 }
 
 #[test]
+fn standalone_run_uses_pinned_backend_and_preserves_permissions_and_status() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("space in source.atto");
+    let compiler = fake_compiler(directory.path(), "printf 'ARG:%s\\n' \"$@\"\nexit 17");
+    let output = Command::new(env!("CARGO_BIN_EXE_atto-run"))
+        .arg("--allow-net=api.example.com:443")
+        .arg("--deny-net=blocked.example.com:443")
+        .arg(&source)
+        .env("ATTO_MANAGED_COMPILER", &compiler)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(17));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("ARG:--allow-net=api.example.com:443\n"));
+    assert!(stdout.contains("ARG:--deny-net=blocked.example.com:443\n"));
+    assert!(stdout.ends_with(&format!("ARG:{}\n", source.display())));
+}
+
+#[test]
 fn compiler_arg_cannot_smuggle_permission_or_isolate_authority() {
     let dir = temp_dir();
     let source = dir.join("compiler-arg-policy.ores");
@@ -357,6 +376,64 @@ fn build_profile_selectors_are_mutually_exclusive() {
         String::from_utf8_lossy(&output.stderr).contains("cannot be used with"),
         "{}",
         String::from_utf8_lossy(&output.stderr)
+    );
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn check_distinguishes_backend_failures_from_source_rejection() {
+    let dir = temp_dir();
+    let source = dir.join("demo.atto");
+    fs::write(&source, "pub fnc main(): int { return 42; }\n").unwrap();
+
+    for (body, expected) in [
+        ("exit 1", 2),
+        ("printf 'backend process failed\\n' >&2\nexit 1", 2),
+        ("exit 2", 2),
+        ("exit 127", 2),
+        ("kill -TERM $$", 2),
+        (
+            "for source in \"$@\"; do :; done\nprintf '%s:1:1: warning: incomplete\\n' \"$source\"\nexit 1",
+            2,
+        ),
+        (
+            "for source in \"$@\"; do :; done\nprintf '%s:1:1: error: rejected\\n' \"$source\"\nexit 1",
+            1,
+        ),
+    ] {
+        let compiler = fake_compiler(&dir, body);
+        let output = Command::new(env!("CARGO_BIN_EXE_atto"))
+            .args(["check", "--format=json", "--compiler"])
+            .arg(&compiler)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected), "{body}: {output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["ok"], false);
+        assert_eq!(
+            report["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|diagnostic| diagnostic["code"] == "ATTO-E-BACKEND-NO-VERDICT")
+                .count(),
+            usize::from(expected == 2)
+        );
+    }
+
+    let output = Command::new(env!("CARGO_BIN_EXE_atto"))
+        .args(["check", "--format=json", "--compiler"])
+        .arg(dir.join("nonexistent-compiler"))
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], false);
+    assert_eq!(
+        report["diagnostics"][0]["code"],
+        "ATTO-E-BACKEND-NO-VERDICT"
     );
     fs::remove_dir_all(dir).ok();
 }

@@ -1,0 +1,29 @@
+name: CLI component route reference proof
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git rev-parse HEAD^{tree}
+      - run: sudo apt-get update && sudo apt-get install -y z3
+      - name: Prove and check reachability controls
+        run: |
+          set -eu
+          z3 --version
+          z3 -smt2 formal/cli-component-route-v1.smt2 > /tmp/route-proof
+          cat /tmp/route-proof
+          diff /tmp/route-proof formal/cli-component-route-v1.expected
