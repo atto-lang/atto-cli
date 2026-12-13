@@ -5,6 +5,7 @@ on:
       - 'tests/linkage_stage_witness_reference.py'
       - 'tests/mixed_linkage_witness_reference.py'
       - 'tests/mixed-linkage-stage-v1.smt2'
+      - 'tests/mixed_snapshot_model.py'
       - '.github/workflows/linkage-stage-reference.yml'
   workflow_dispatch:
 permissions:
@@ -30,6 +31,8 @@ jobs:
           test "$(git hash-object tests/mixed-linkage-stage-v1.smt2)" = 78cc126ba138cc5e890ceddb318c4d3ea8d5cb6d
           python3 tests/linkage_stage_witness_reference.py
           python3 tests/mixed_linkage_witness_reference.py
+          test "$(git hash-object tests/mixed_snapshot_model.py)" = 4faac6194784b72dfc285e6325e5079f229337eb
+          python3 tests/mixed_snapshot_model.py
           sudo apt-get update -qq
           sudo apt-get install -y -qq z3
           z3 --version
