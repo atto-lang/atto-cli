@@ -140,3 +140,30 @@ SHA-256 in the launcher catalog.
 ### Experimental instrumented build
 
 `atto build main.atto --coverage=functions --compiler /path/to/attoc -o main.wasm` invokes the explicit trusted single-file Wasm compiler with the function-coverage flag and captures its stdout. Only an artifact with the expected function inventory and dense function exports is published to a new output path. Existing output is not replaced. Full coverage, raw compiler prefixes, generic build profiles and project orchestration are not supported by this slice. Artifact framing checks are not full Wasm validation or source provenance; the collector independently validates getter signatures. No guest dependency or mandatory JIT introduced.
+
+## Canonical CLI reference
+
+The [CLI specification](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/README.md) is the candidate authority for the public CLI contract; [language semantics](https://github.com/atto-lang/atto-spec) remain separate. Repository, command, binary and package names are distinct.
+
+| Public command | Owning component / current route in v1 |
+| --- | --- |
+| `atto build` | [atto-build.rs](https://github.com/atto-lang/atto-build.rs); built-in/managed wrapper until qualified extraction |
+| `atto run` | [atto-run.rs](https://github.com/atto-lang/atto-run.rs); built-in/managed wrapper |
+| `atto check` | [atto-check.rs](https://github.com/atto-lang/atto-check.rs); built-in |
+| `atto gen` | [atto-gen.rs](https://github.com/atto-lang/atto-gen.rs); managed/local extension |
+| `atto test` | [atto-test.rs](https://github.com/atto-lang/atto-test.rs); external harness/legacy alias |
+| `atto deploy` | [atto-deploy.rs](https://github.com/atto-lang/atto-deploy.rs); launcher planning |
+| `atto index` | [atto-index.rs](https://github.com/atto-lang/atto-index.rs); managed/local extension |
+| `atto coverage` | [atto-coverage.rs](https://github.com/atto-lang/atto-coverage.rs); managed/local extension |
+| `atto debugger` / `atto debug` | [atto-debugger.rs](https://github.com/atto-lang/atto-debugger.rs); capture extension / separate proposed integration |
+| `atto env` / `atto venv` | [atto-venv.rs](https://github.com/atto-lang/atto-venv.rs); preserve `atto-env`, canonical venv proposed |
+| `atto borrow-check` | [atto-borrow-checker.rs](https://github.com/atto-lang/atto-borrow-checker.rs); built-in orchestration |
+| `atto lsp` | [atto-lsp.rs](https://github.com/atto-lang/atto-lsp.rs); built-in |
+| `atto doctor`, `help`, `version`, `toolchain` | launcher |
+| `atto format` | [atto-format.rs](https://github.com/atto-lang/atto-format.rs); inventory omission in this spec revision; launcher route not qualified here |
+
+For installed components consult their own `--help` and README for supported flags; generic dispatch forwards native arguments unchanged and the component owns parsing. For managed releases use the reviewed exact-version catalog and [component releases](docs/COMPONENT_RELEASES.md); do not infer availability from a repository or descriptor. Standalone build/run/check/gen extraction must not displace working routes before qualification. `--help-all`, JSON help, `commands` and `docs` are proposed interfaces, not promises of implementation.
+
+### Specification and qualification
+
+Candidate v1 sources: [commands](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/commands-v1.md), [dispatch](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/dispatch-v1.md), [manifest/distribution](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/cli-manifest-v1.md), [Rust repository layout](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/repository-layout-v1.md), [conformance](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/conformance-v1.md). These are contract requirements, not release evidence. A CLI component owns its parser; generic launcher forwarding preserves native arguments and structured stdout. Managed installation requires a reviewed exact-version catalog, verified artifacts and qualified direct/launcher operation tests; layout/help alone is not qualification. Record unsupported and not-executed cases explicitly.
