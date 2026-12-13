@@ -467,6 +467,7 @@ fn deploy(args: DeployArgs) -> ExitCode {
         &format!("atto-topology{}", std::env::consts::EXE_SUFFIX),
         "ATTO_TOPOLOGY_CLI",
         "ATTO_TOPOLOGY_DISPATCH_ACTIVE",
+        |_| {},
     )
 }
 
@@ -510,14 +511,20 @@ fn extension(
         eprintln!("atto {tool}: recursive extension dispatch refused");
         return ExitCode::from(2);
     }
+    let prepare = |child: &mut std::process::Command| {
+        child.env(active_env, "1");
+        if component == Component::Gen {
+            if let Ok(launcher) = std::env::current_exe() {
+                child.env(components::GEN_LAUNCHER_ENV, launcher);
+            }
+        }
+    };
     let configured = std::env::var_os(override_env);
     if configured.is_none() {
         let needs_compiler = component == Component::Index
             && std::env::var_os("ATTOC").is_none()
             && index_needs_compiler(&args.args);
-        if let Some(status) = managed(component, &args.args, needs_compiler, |child| {
-            child.env(active_env, "1");
-        }) {
+        if let Some(status) = managed(component, &args.args, needs_compiler, prepare) {
             return status;
         }
     }
@@ -528,6 +535,7 @@ fn extension(
         &component.binary(),
         override_env,
         active_env,
+        prepare,
     )
 }
 
@@ -538,6 +546,7 @@ fn local_extension(
     binary: &str,
     override_env: &str,
     active_env: &str,
+    prepare: impl Fn(&mut std::process::Command),
 ) -> ExitCode {
     // Separate executable, not a shell or sourced project script. Keep its
     // command parser authoritative and preserve stdio (including MCP).
@@ -565,6 +574,7 @@ fn local_extension(
     for executable in candidates {
         let mut command = std::process::Command::new(&executable);
         command.args(&args).env(active_env, "1");
+        prepare(&mut command);
         match command.status() {
             Ok(status) if status.success() => return ExitCode::SUCCESS,
             Ok(status) => {
