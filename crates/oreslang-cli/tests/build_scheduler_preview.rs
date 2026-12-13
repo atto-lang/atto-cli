@@ -163,3 +163,69 @@ fn mutation_accepts_failed_verification() {
 fn mutation_leaves_dependents_stuck() {
     assert_eq!(explore(Mutation::NoBlock), Err("deadlock"));
 }
+
+fn lifecycle_rank(state: &State) -> usize {
+    state
+        .iter()
+        .map(|job| match job {
+            Waiting => 0,
+            Running => 1,
+            Verified | Failed | Blocked => 2,
+        })
+        .sum()
+}
+
+fn assert_exact_failure_closure(state: &State, deps: &Deps) {
+    // Independent fixed-point reachability, not the scheduler's single
+    // topological normalization pass.
+    let mut reachable: HashSet<usize> = (0..N).filter(|&i| state[i] == Failed).collect();
+    loop {
+        let next: HashSet<usize> = (0..N)
+            .filter(|&i| reachable.contains(&i) || deps[i].iter().any(|p| reachable.contains(p)))
+            .collect();
+        if next == reachable {
+            break;
+        }
+        reachable = next;
+    }
+    for (i, job) in state.iter().enumerate() {
+        assert_eq!(*job == Blocked, reachable.contains(&i) && *job != Failed);
+    }
+}
+
+#[test]
+fn exhaustive_failure_closure_and_termination_rank() {
+    let mut counts = Counts::default();
+    for mask in 0..64 {
+        let deps = graph(mask);
+        let initial = [Waiting; N];
+        let mut seen = HashSet::from([initial]);
+        let mut queue = VecDeque::from([initial]);
+        while let Some(state) = queue.pop_front() {
+            assert_exact_failure_closure(&state, &deps);
+            let transitions = successors(state, &deps, Mutation::None);
+            if transitions.is_empty() {
+                assert_eq!(lifecycle_rank(&state), 2 * N);
+                counts.terminal += 1;
+            }
+            for (mut next, _, _) in transitions {
+                normalize(&mut next, &deps, Mutation::None);
+                assert!(lifecycle_rank(&state) < lifecycle_rank(&next));
+                assert!(lifecycle_rank(&next) <= 2 * N);
+                counts.transitions += 1;
+                if seen.insert(next) {
+                    queue.push_back(next);
+                }
+            }
+        }
+        counts.states += seen.len();
+    }
+    assert_eq!(
+        counts,
+        Counts {
+            states: 3029,
+            transitions: 5778,
+            terminal: 508,
+        }
+    );
+}
