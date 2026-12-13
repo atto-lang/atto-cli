@@ -81,6 +81,5 @@ class Tests(unittest.TestCase):
         s=dict(transitions(s))['relink']
         self.assertIn('publish',dict(transitions(s)))
 
-
 if __name__=='__main__':
     unittest.main(verbosity=2)
