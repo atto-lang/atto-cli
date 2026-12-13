@@ -1,4 +1,5 @@
 mod borrow_check;
+mod portable_check;
 mod doctor_inventory;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -105,6 +106,11 @@ enum OutputFormat {
     Jsonl,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+enum DiagnosticProfile {
+    PortableJsonlV1,
+}
+
 #[derive(Debug, Args)]
 struct CheckArgs {
     /// AttoLang source files to check (.atto canonical; .ores remains compatible).
@@ -114,6 +120,10 @@ struct CheckArgs {
     /// Diagnostic output format.
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     format: OutputFormat,
+
+    /// Opt in to a restricted compiler diagnostic transport; not a full check.
+    #[arg(long, value_enum)]
+    diagnostic_profile: Option<DiagnosticProfile>,
 
     #[command(flatten)]
     permissions: PermissionArgs,
@@ -328,6 +338,9 @@ fn managed(
 }
 
 fn check(args: CheckArgs) -> ExitCode {
+    if args.diagnostic_profile == Some(DiagnosticProfile::PortableJsonlV1) {
+        return portable_check_profile(args);
+    }
     let client = CompilerClient::new(profiled_permissioned_compiler_command(
         &args.backend,
         &args.permissions,
@@ -924,4 +937,31 @@ mod tests {
         assert!(rendered.contains(&"--deny-read=./data/secrets".to_owned()));
         assert!(rendered.contains(&"--allow-net=api.example.com:443".to_owned()));
     }
+}
+
+// Explicit profile selection only. It does not change normal permissioned
+// check, run, LSP or managed compiler dispatch and never retries legacy mode.
+fn portable_check_profile(args: CheckArgs) -> ExitCode {
+    let mut diagnostics = Vec::new();
+    let mut verdict = 0u8;
+    let permitted = args.profile.backend_args().is_empty()
+        && args.permissions.backend_args() == [OsString::from("--permission-check=runtime")]
+        && args.backend.compiler_args.is_empty()
+        && args.backend.compiler.as_ref().is_some_and(|p| std::path::Path::new(p).is_absolute());
+    if !permitted {
+        for file in args.files {
+            diagnostics.push(portable_check::no_verdict(file,
+                "portable-jsonl-v1 requires an explicit absolute compiler executable, no prefix arguments, and the default runtime-only check policy with no additional permissions or build profile"));
+        }
+        emit(&diagnostics, args.format);
+        return ExitCode::from(2);
+    }
+    let compiler = compiler_command(&args.backend);
+    for file in args.files {
+        let (code, diagnostic) = portable_check::check(&compiler.program, &file);
+        verdict = verdict.max(code);
+        if let Some(item) = diagnostic { diagnostics.push(item); }
+    }
+    emit(&diagnostics, args.format);
+    ExitCode::from(verdict)
 }
