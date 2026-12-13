@@ -26,6 +26,10 @@ fn portable_batch_refines_verdict_join() {
             "unsupported.atto",
             "pub fnc main(): int { return 7 + 1; }\n",
         ),
+        (
+            "unicode.atto",
+            "// café\npub fnc main(): int { return missing; }\n",
+        ),
     ];
     let paths: Vec<_> = cases
         .iter()
@@ -35,23 +39,25 @@ fn portable_batch_refines_verdict_join() {
             p
         })
         .collect();
+    let absent = root.join("absent.atto");
     let mut worlds = 0;
     // All ordered nonempty batches of length 1 through 3, including repeats.
+    // Distinguish absent and unsupported inputs, and ASCII and Unicode spans.
     // Independent reference: maximum per-file outcome under 0 < 1 < 2.
+    let verdicts = [0, 1, 2, 1, 2];
+    let all_paths: Vec<_> = paths.iter().chain(std::iter::once(&absent)).collect();
     for len in 1..=3u32 {
-        for mut ordinal in 0..3usize.pow(len) {
+        for mut ordinal in 0..5usize.pow(len) {
             let mut expected = 0;
             let mut indices = Vec::new();
-            let mut diagnostic_codes = Vec::new();
+            let mut expected_diagnostics = Vec::new();
             for _ in 0..len {
-                let index = ordinal % 3;
-                ordinal /= 3;
-                expected = expected.max(index as i32);
+                let index = ordinal % 5;
+                ordinal /= 5;
+                expected = expected.max(verdicts[index]);
                 indices.push(index);
-                match index {
-                    1 => diagnostic_codes.push("ATTO-E-NAME-UNRESOLVED"),
-                    2 => diagnostic_codes.push("ATTO-E-BACKEND-NO-VERDICT"),
-                    _ => (),
+                if verdicts[index] != 0 {
+                    expected_diagnostics.push(index);
                 }
             }
             let out = Command::new(env!("CARGO_BIN_EXE_atto"))
@@ -62,27 +68,43 @@ fn portable_batch_refines_verdict_join() {
                     "--compiler",
                 ])
                 .arg(&compiler)
-                .args(indices.iter().map(|&index| &paths[index]))
+                .args(indices.iter().map(|&index| all_paths[index]))
                 .current_dir(&root)
                 .output()
                 .unwrap();
             assert_eq!(out.status.code(), Some(expected), "{indices:?}: {out:?}");
+            assert!(out.stderr.is_empty(), "{indices:?}: {out:?}");
             let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+            assert_eq!(report["version"], 1);
             assert_eq!(report["ok"], expected == 0);
-            let actual: Vec<_> = report["diagnostics"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|d| d["code"].as_str().unwrap())
-                .collect();
-            assert_eq!(actual, diagnostic_codes, "{indices:?}");
+            let actual = report["diagnostics"].as_array().unwrap();
+            assert_eq!(actual.len(), expected_diagnostics.len(), "{indices:?}");
+            for (d, index) in actual.iter().zip(expected_diagnostics) {
+                assert_eq!(d["severity"], "error");
+                assert_eq!(
+                    PathBuf::from(d["path"].as_str().unwrap()),
+                    *all_paths[index],
+                    "{indices:?}"
+                );
+                if verdicts[index] == 1 {
+                    assert_eq!(d["code"], "ATTO-E-NAME-UNRESOLVED");
+                    let line = if index == 3 { 2 } else { 1 };
+                    assert_eq!(d["range"]["start"]["line"], line);
+                    assert_eq!(d["range"]["end"]["line"], line);
+                    assert_eq!(d["range"]["start"]["column"], 30);
+                    assert_eq!(d["range"]["end"]["column"], 37);
+                } else {
+                    assert_eq!(d["code"], "ATTO-E-BACKEND-NO-VERDICT");
+                }
+            }
             for (p, (_, source)) in paths.iter().zip(cases.iter()) {
                 assert_eq!(fs::read_to_string(p).unwrap(), *source);
             }
-            assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
+            assert!(!absent.exists());
+            assert_eq!(fs::read_dir(&root).unwrap().count(), 4);
             worlds += 1;
         }
     }
-    assert_eq!(worlds, 39);
+    assert_eq!(worlds, 155);
     println!("PORTABLE_BATCH_REFINEMENT_PASS {worlds}");
 }
