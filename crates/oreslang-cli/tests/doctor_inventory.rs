@@ -32,3 +32,25 @@ fn inventory_without_requirements_is_successful_and_unknown_backend_is_rejected(
         .unwrap();
     assert_eq!(invalid.status.code(), Some(2));
 }
+
+#[test]
+fn ordinary_doctor_remains_a_rust_builtin() {
+    let out = Command::new(env!("CARGO_BIN_EXE_atto"))
+        .arg("doctor")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("compiler backend:"));
+}
+
+#[test]
+fn inventory_does_not_reveal_path_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_atto"))
+        .env("PATH", dir.path())
+        .args(["doctor", "--inventory", "--json", "--require", "rust"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains(&dir.path().display().to_string()));
+}

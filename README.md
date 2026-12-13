@@ -172,3 +172,5 @@ Candidate v1 sources: [commands](https://github.com/atto-lang/atto-cli-spec.md/b
 ### Detailed arguments and options
 
 The merged [command reference PR #70](https://github.com/atto-lang/atto-cli/pull/70) adds [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) with repository-local source/README evidence and outstanding qualification gaps. The reference records observed behavior, not an installed interface. Use it alongside the [central recovered command reference PR #6](https://github.com/atto-lang/atto-cli-spec.md/pull/6). Keep the local reference and central registry synchronized; do not duplicate or independently redefine flag semantics.
+
+For the delegated command catalog and component installation routes, see [Command catalog](docs/COMMANDS.md).
