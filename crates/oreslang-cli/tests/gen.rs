@@ -140,6 +140,11 @@ fn bundled_parser_uses_embedded_schema_and_explicit_arguments() {
         &["module", "Example", "--dir", "--"][..],
         &["module", "Example", "--dir="][..],
         &["unknown", "module", "Example"][..],
+        &["module", "Example", "--dry-run", "--dry-run"][..],
+        &["actor", "Example", "--serial=false"][..],
+        &["module", "Example", "--dir=first", "--dir=second"][..],
+        &["actor", "Example", "--serial", "--serial"][..],
+        &["module", "Example", "--check=true"][..],
     ] {
         let result = gen(project.path(), args);
         assert_eq!(result.status.code(), Some(2), "{args:?}: {result:?}");

@@ -76,20 +76,34 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
     {
         return Err("permissive parser options are unavailable".into());
     }
-    // Preserve the previous CLI's required value contract. The upstream
-    // parser currently permits a missing --dir operand to fall back to ".".
-    // Reject malformed explicit directory flags before any generation.
-    for (i, arg) in argv.iter().enumerate().skip(2) {
+    // Preserve the old single-occurrence option grammar. The library
+    // still parses all values; this admission guard prevents ambiguous
+    // repeated options and value-bearing forms of switch-only options.
+    let mut seen = std::collections::BTreeSet::new();
+    let mut operands = argv.iter().skip(2);
+    while let Some(arg) = operands.next() {
         if arg == "--" {
             break;
         }
-        if (arg == "--dir"
-            && argv
-                .get(i + 1)
-                .map_or(true, |next| next.is_empty() || next.starts_with('-')))
-            || arg == "--dir="
-        {
-            return Err("--dir requires a nonempty directory value".into());
+        let (key, inline) = match arg.split_once('=') {
+            Some((key, value)) => (key, Some(value)),
+            None => (arg.as_str(), None),
+        };
+        match key {
+            "--dir" | "--dry-run" | "--check" | "--serial" => {
+                if !seen.insert(key) {
+                    return Err("generator options may occur only once".into());
+                }
+            }
+            _ => continue,
+        }
+        if key == "--dir" {
+            let value = inline.or_else(|| operands.next().map(String::as_str));
+            if value.map_or(true, |v| v.is_empty() || (inline.is_none() && v.starts_with('-'))) {
+                return Err("--dir requires a nonempty directory value".into());
+            }
+        } else if inline.is_some() {
+            return Err("generator switches do not take explicit values".into());
         }
     }
     let parsed = parser
