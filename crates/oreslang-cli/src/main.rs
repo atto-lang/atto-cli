@@ -1,6 +1,6 @@
 mod borrow_check;
-mod portable_check;
 mod doctor_inventory;
+mod portable_check;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_cli::backend::{
@@ -947,7 +947,11 @@ fn portable_check_profile(args: CheckArgs) -> ExitCode {
     let permitted = args.profile.backend_args().is_empty()
         && args.permissions.backend_args() == [OsString::from("--permission-check=runtime")]
         && args.backend.compiler_args.is_empty()
-        && args.backend.compiler.as_ref().is_some_and(|p| std::path::Path::new(p).is_absolute());
+        && args
+            .backend
+            .compiler
+            .as_ref()
+            .is_some_and(|p| std::path::Path::new(p).is_absolute());
     if !permitted {
         for file in args.files {
             diagnostics.push(portable_check::no_verdict(file,
@@ -960,7 +964,9 @@ fn portable_check_profile(args: CheckArgs) -> ExitCode {
     for file in args.files {
         let (code, diagnostic) = portable_check::check(&compiler.program, &file);
         verdict = verdict.max(code);
-        if let Some(item) = diagnostic { diagnostics.push(item); }
+        if let Some(item) = diagnostic {
+            diagnostics.push(item);
+        }
     }
     emit(&diagnostics, args.format);
     ExitCode::from(verdict)
