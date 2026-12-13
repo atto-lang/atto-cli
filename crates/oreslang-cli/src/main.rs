@@ -129,7 +129,7 @@ struct CheckArgs {
 /// main compiler and runtime distribution.
 #[derive(Debug, Args)]
 struct TestArgs {
-    #[arg(required = true, num_args = 1.., trailing_var_arg = true, allow_hyphen_values = true)]
+    #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true)]
     args: Vec<OsString>,
 }
 
@@ -756,6 +756,26 @@ mod tests {
         let command = compiler_command(&args);
         assert_eq!(command.program, OsString::from("custom-compiler"));
         assert_eq!(command.prefix_args, vec![OsString::from("--internal")]);
+    }
+
+    #[test]
+    fn test_launcher_accepts_empty_and_mode_arguments() {
+        for args in [
+            vec![],
+            vec!["--fuzz", "--seed", "42", "--cases", "2000"],
+            vec!["--race"],
+            vec!["--race", "--trace", "tests/traces/ordered.jsonl"],
+        ] {
+            let argv = ["atto", "test"]
+                .into_iter()
+                .chain(args.iter().copied());
+            let cli = Cli::try_parse_from(argv).expect("test runner arguments should parse");
+            let Command::Test(parsed) = cli.command else {
+                panic!("expected test command");
+            };
+            let expected: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+            assert_eq!(parsed.args, expected);
+        }
     }
 
     #[test]
