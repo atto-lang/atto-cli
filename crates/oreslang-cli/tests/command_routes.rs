@@ -8,11 +8,7 @@ use std::process::Command;
 fn delegated_commands_forward_native_arguments_and_exit_status() {
     let dir = tempfile::tempdir().unwrap();
     let tool = dir.path().join("component");
-    fs::write(
-        &tool,
-        "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\nexit 7\n",
-    )
-    .unwrap();
+    fs::write(&tool, "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\nexit 7\n").unwrap();
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
     for command in ["debug", "format", "replay", "index", "coverage", "test"] {
         let env = format!("ATTO_{}_CLI", command.to_ascii_uppercase());
