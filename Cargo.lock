@@ -266,6 +266,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
+name = "flags2env"
+version = "0.1.0"
+source = "git+https://github.com/flags-2-env/flags-2-env.git?rev=d1aafd56f8295eeb9ee5c744f23edc387c0dceab#d1aafd56f8295eeb9ee5c744f23edc387c0dceab"
+dependencies = [
+ "cc",
+ "libloading",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -363,6 +374,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -407,6 +428,7 @@ name = "oreslang-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "flags2env",
  "fs2",
  "oreslang-compiler-client",
  "oreslang-lsp",
