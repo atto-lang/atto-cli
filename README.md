@@ -50,11 +50,11 @@ Normal `atto check program.atto` continues to rely on each compiler's own fast, 
 
 The currently supported deep-analysis profile is a limited diagnostic CFG/SSA loan oracle, not proof of whole-program lifetimes, native guest execution or production backend parity. Missing tools or unverified checks fail closed. See [deep borrow verification and CI usage](docs/deep-borrow-check.md).
 
-## Source-free toolchain doctor preview
+## Rust toolchain doctor
 
-Run `python tools/atto.py doctor` to inspect tool availability on PATH, or `python tools/atto.py doctor --json --require rust --require wasm` to require a selected backend's tools. Missing required tools return exit code 2; output uses schema version 1 and does not expose executable paths. The command never runs detected binaries, invokes a compiler, or makes a runtime/parity claim. Build, run, test, and permission management remain unimplemented here.
+`atto doctor` reports the selected compiler configuration. Use `atto doctor --inventory` for source-free prerequisite availability, or `atto doctor --json --require rust --require wasm` to require selected backend tools. Missing requested tools return exit code 2; JSON retains schema version 1 and does not expose executable paths. This mode does not launch tools, invoke compilers or establish runtime parity. The former Python bootstrap CLI is retired; use the Rust executable.
 
-Use `python -m unittest discover -s tests -v` for this preview's deterministic host-only tests.
+Build the launcher with `cargo build --locked --bin atto`. Run `cargo test --locked -p oreslang-cli --test doctor_inventory` for the inventory process contract. The standalone [atto-doctor.rs](https://github.com/atto-lang/atto-doctor.rs) compiler-location probe is a separate Rust extraction candidate; integrate the two Rust behaviors before removing the launcher fallback.
 
 ## Legacy provenance and transfer verification
 
@@ -159,7 +159,8 @@ The [CLI specification](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2
 | `atto env` / `atto venv` | [atto-venv.rs](https://github.com/atto-lang/atto-venv.rs); preserve `atto-env`, canonical venv proposed |
 | `atto borrow-check` | [atto-borrow-checker.rs](https://github.com/atto-lang/atto-borrow-checker.rs); built-in orchestration |
 | `atto lsp` | [atto-lsp.rs](https://github.com/atto-lang/atto-lsp.rs); built-in |
-| `atto doctor`, `help`, `version`, `toolchain` | launcher |
+| `atto doctor`, `help`, `version`, `toolchain` | launcher; standalone help/toolchain candidates pending |
+| `atto docs`, `atto install` | proposed components; not registered |
 | `atto format` | [atto-format.rs](https://github.com/atto-lang/atto-format.rs); inventory omission in this spec revision; launcher route not qualified here |
 
 For installed components consult their own `--help` and README for supported flags; generic dispatch forwards native arguments unchanged and the component owns parsing. For managed releases use the reviewed exact-version catalog and [component releases](docs/COMPONENT_RELEASES.md); do not infer availability from a repository or descriptor. Standalone build/run/check/gen extraction must not displace working routes before qualification. `--help-all`, JSON help, `commands` and `docs` are proposed interfaces, not promises of implementation.
@@ -170,4 +171,4 @@ Candidate v1 sources: [commands](https://github.com/atto-lang/atto-cli-spec.md/b
 
 ### Detailed arguments and options
 
-The companion [command reference PR #70](https://github.com/atto-lang/atto-cli/pull/70) adds `docs/CLI_REFERENCE.md` with repository-local source/README evidence and outstanding qualification gaps. That document is a separate candidate, not an installed interface. Use it alongside the [central recovered command reference PR #6](https://github.com/atto-lang/atto-cli-spec.md/pull/6). Once both documentation changes are integrated, keep the local reference and central registry synchronized; do not duplicate or independently redefine flag semantics.
+The merged [command reference PR #70](https://github.com/atto-lang/atto-cli/pull/70) adds [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) with repository-local source/README evidence and outstanding qualification gaps. The reference records observed behavior, not an installed interface. Use it alongside the [central recovered command reference PR #6](https://github.com/atto-lang/atto-cli-spec.md/pull/6). Keep the local reference and central registry synchronized; do not duplicate or independently redefine flag semantics.
