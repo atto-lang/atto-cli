@@ -6,26 +6,35 @@ use std::{fs, path::PathBuf, process::Command};
 #[test]
 #[ignore = "requires an actual trusted compiler with portable-jsonl-v1"]
 fn portable_batch_refines_verdict_join() {
-    let compiler = PathBuf::from(std::env::var_os("ATTO_PORTABLE_TEST_COMPILER")
-        .expect("explicit compiler is required"));
+    let compiler = PathBuf::from(
+        std::env::var_os("ATTO_PORTABLE_TEST_COMPILER").expect("explicit compiler is required"),
+    );
     assert!(compiler.is_absolute() && compiler.is_file());
     let root = std::env::temp_dir().join(format!("atto-batch-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     struct Cleanup(PathBuf);
     impl Drop for Cleanup {
-        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
     let _cleanup = Cleanup(root.clone());
     let cases = [
         ("accepted.atto", "pub fnc main(): int { return 7; }\n"),
         ("rejected.atto", "pub fnc main(): int { return missing; }\n"),
-        ("unsupported.atto", "pub fnc main(): int { return 7 + 1; }\n"),
+        (
+            "unsupported.atto",
+            "pub fnc main(): int { return 7 + 1; }\n",
+        ),
     ];
-    let paths: Vec<_> = cases.iter().map(|(name, source)| {
-        let p = root.join(name);
-        fs::write(&p, source).unwrap();
-        p
-    }).collect();
+    let paths: Vec<_> = cases
+        .iter()
+        .map(|(name, source)| {
+            let p = root.join(name);
+            fs::write(&p, source).unwrap();
+            p
+        })
+        .collect();
     let mut worlds = 0;
     // All ordered nonempty batches of length 1 through 3, including repeats.
     // Independent reference: maximum per-file outcome under 0 < 1 < 2.
@@ -46,16 +55,26 @@ fn portable_batch_refines_verdict_join() {
                 }
             }
             let out = Command::new(env!("CARGO_BIN_EXE_atto"))
-                .args(["check", "--format=json", "--diagnostic-profile=portable-jsonl-v1", "--compiler"])
+                .args([
+                    "check",
+                    "--format=json",
+                    "--diagnostic-profile=portable-jsonl-v1",
+                    "--compiler",
+                ])
                 .arg(&compiler)
                 .args(indices.iter().map(|&index| &paths[index]))
                 .current_dir(&root)
-                .output().unwrap();
+                .output()
+                .unwrap();
             assert_eq!(out.status.code(), Some(expected), "{indices:?}: {out:?}");
             let report: Value = serde_json::from_slice(&out.stdout).unwrap();
             assert_eq!(report["ok"], expected == 0);
-            let actual: Vec<_> = report["diagnostics"].as_array().unwrap().iter()
-                .map(|d| d["code"].as_str().unwrap()).collect();
+            let actual: Vec<_> = report["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| d["code"].as_str().unwrap())
+                .collect();
             assert_eq!(actual, diagnostic_codes, "{indices:?}");
             for (p, (_, source)) in paths.iter().zip(cases.iter()) {
                 assert_eq!(fs::read_to_string(p).unwrap(), *source);

@@ -23,7 +23,9 @@ fn inventory_without_requirements_is_successful_and_unknown_backend_is_rejected(
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("no compiler/build or guest execution"));
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("no compiler/build or guest execution")
+    );
     let invalid = Command::new(env!("CARGO_BIN_EXE_atto"))
         .args(["doctor", "--require", "unknown"])
         .output()
