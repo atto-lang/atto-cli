@@ -50,11 +50,13 @@ Normal `atto check program.atto` continues to rely on each compiler's own fast, 
 
 The currently supported deep-analysis profile is a limited diagnostic CFG/SSA loan oracle, not proof of whole-program lifetimes, native guest execution or production backend parity. Missing tools or unverified checks fail closed. See [deep borrow verification and CI usage](docs/deep-borrow-check.md).
 
-## Rust CLI only
+See the [command catalog and installation guide](docs/COMMANDS.md) for independent Rust components.
 
-The public launcher is the Rust `atto` binary. Use `atto doctor` for its compiler configuration report. The earlier Python PATH-inventory prototype is historical test material, not a supported command or distribution entry point. Python and JavaScript may remain in build, migration and regression tooling; they are not shipped CLI implementations.
+## Rust toolchain doctor
 
-See the [command catalog and installation guide](docs/COMMANDS.md) for executable ownership, dynamic installation and command status.
+`atto doctor` reports the selected compiler configuration. Use `atto doctor --inventory` for source-free prerequisite availability, or `atto doctor --json --require rust --require wasm` to require selected backend tools. Missing requested tools return exit code 2; JSON retains schema version 1 and does not expose executable paths. This mode does not launch tools, invoke compilers or establish runtime parity. The former Python bootstrap CLI is retired; use the Rust executable.
+
+Build the launcher with `cargo build --locked --bin atto`. Run `cargo test --locked -p oreslang-cli --test doctor_inventory` for the inventory process contract. The standalone [atto-doctor.rs](https://github.com/atto-lang/atto-doctor.rs) compiler-location probe is a separate Rust extraction candidate; integrate the two Rust behaviors before removing the launcher fallback.
 
 ## Legacy provenance and transfer verification
 
