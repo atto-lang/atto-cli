@@ -1,6 +1,6 @@
 # Portable batch refinement qualification
 
-The pure shared verdict algebra has Accepted < Rejected < NoVerdict, with maximum as the join. This integration test checks the actual Rust launcher against an independent reference on every ordered nonempty batch of length one to three (39 worlds). Each file is sent to a real explicitly selected compiler; acceptance, unresolved-name rejection, and unavailable scalar profile are distinguished. The report must preserve the diagnostic sequence, source bytes and absence of generated artifacts.
+The pure shared verdict algebra has Accepted < Rejected < NoVerdict, with maximum as the join. This integration test checks the actual Rust launcher against an independent reference on every ordered nonempty batch of length one to three (155 worlds over five input classes). Each file is sent to a real explicitly selected compiler; acceptance, ASCII and Unicode-line unresolved-name rejection, unavailable scalar profile and absent input are distinguished. The report must preserve the diagnostic sequence, exact input path, severity and unresolved-name coordinates, source bytes and absence of generated artifacts. The earlier 39-world qualification is a separate historical result; the expanded suite requires fresh execution.
 
 Run with a trusted exact-source portable compiler:
 ```sh
