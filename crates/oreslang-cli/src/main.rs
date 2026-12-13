@@ -49,6 +49,14 @@ enum Command {
     Index(ExtensionArgs),
     /// Inspect offline diagnostic captures using the separately installed debugger.
     Debugger(ExtensionArgs),
+    /// Delegate live debugging to atto-debug.
+    Debug(ExtensionArgs),
+    /// Format Atto source using the standalone Rust formatter.
+    Format(ExtensionArgs),
+    /// Compare saved event traces using atto-replay.
+    Replay(ExtensionArgs),
+    /// List command ownership and component installation routes.
+    Commands(CommandCatalogArgs),
     /// Run the AttoLang language server.
     Lsp(LspArgs),
     /// Show the compiler backend that the CLI will use.
@@ -57,6 +65,13 @@ enum Command {
     Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
+}
+
+#[derive(Debug, Args)]
+struct CommandCatalogArgs {
+    /// Emit the versioned route inventory without launching or installing components.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -212,6 +227,56 @@ fn main() -> ExitCode {
     // Forward help and version to extensions that own their command trees.
     let mut raw = std::env::args_os().skip(1);
     match raw.next().as_deref().and_then(OsStr::to_str) {
+        Some("test") => {
+            return test(TestArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("index") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Index,
+                "ATTO_INDEX_CLI",
+                "ATTO_INDEX_DISPATCH_ACTIVE",
+            )
+        }
+        Some("coverage") => {
+            return coverage(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("debug") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Debug,
+                "ATTO_DEBUG_CLI",
+                "ATTO_DEBUG_DISPATCH_ACTIVE",
+            );
+        }
+        Some("format") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Format,
+                "ATTO_FORMAT_CLI",
+                "ATTO_FORMAT_DISPATCH_ACTIVE",
+            );
+        }
+        Some("replay") => {
+            return extension(
+                ExtensionArgs {
+                    args: raw.collect(),
+                },
+                Component::Replay,
+                "ATTO_REPLAY_CLI",
+                "ATTO_REPLAY_DISPATCH_ACTIVE",
+            );
+        }
         Some("debugger") => {
             return debugger(ExtensionArgs {
                 args: raw.collect(),
@@ -250,11 +315,116 @@ fn main() -> ExitCode {
             "ATTO_INDEX_DISPATCH_ACTIVE",
         ),
         Command::Debugger(args) => debugger(args),
+        Command::Debug(args) => extension(
+            args,
+            Component::Debug,
+            "ATTO_DEBUG_CLI",
+            "ATTO_DEBUG_DISPATCH_ACTIVE",
+        ),
+        Command::Format(args) => extension(
+            args,
+            Component::Format,
+            "ATTO_FORMAT_CLI",
+            "ATTO_FORMAT_DISPATCH_ACTIVE",
+        ),
+        Command::Replay(args) => extension(
+            args,
+            Component::Replay,
+            "ATTO_REPLAY_CLI",
+            "ATTO_REPLAY_DISPATCH_ACTIVE",
+        ),
+        Command::Commands(args) => command_catalog(args),
         Command::Lsp(args) => lsp(args),
         Command::Doctor(args) => doctor(args),
         Command::Toolchain(args) => toolchain(args),
         Command::Version => version(),
     };
+}
+
+// This inventory describes ownership, not release admission. The actual
+// pinned catalog remains the authority for downloadable packages.
+const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
+    ("build", "atto-build", "managed or built-in compatibility"),
+    ("run", "atto-run", "managed or built-in compatibility"),
+    ("index", "atto-index", "managed or local"),
+    ("debug", "atto-debug", "managed or local"),
+    ("debugger", "atto-debugger", "managed or local"),
+    (
+        "test",
+        "atto-test",
+        "managed or local; legacy oreslang-test fallback",
+    ),
+    ("gen", "atto-gen", "managed or local"),
+    ("coverage", "atto-coverage", "managed or local"),
+    ("format", "atto-format", "managed or local"),
+    ("replay", "atto-replay", "managed or local"),
+    ("deploy", "atto-topology", "local planning adapter only"),
+    ("check", "atto", "built-in"),
+    ("borrow-check", "atto", "built-in orchestration"),
+    ("lsp", "atto", "built-in"),
+    ("doctor", "atto", "built-in"),
+    ("toolchain", "atto", "built-in list/install/import"),
+    ("commands", "atto", "built-in inventory"),
+    ("version", "atto", "built-in"),
+    ("help", "atto", "built-in"),
+];
+
+fn command_catalog(args: CommandCatalogArgs) -> ExitCode {
+    if args.json {
+        let routes: Vec<_> = COMMAND_ROUTES
+            .iter()
+            .map(|&(command, executable, route)| {
+                serde_json::json!({
+                    "command": command,
+                    "executable": executable,
+                    "route": route,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "schema": "atto.command-routes.v1",
+                "evidence": "launcher inventory only; not release admission",
+                "routes": routes,
+            })
+        );
+    } else {
+        for (command, binary, route) in COMMAND_ROUTES {
+            println!("atto {command}\t{binary}\t{route}");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod command_catalog_tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn catalog_covers_the_rust_parser_and_component_names() {
+        let parser = Cli::command();
+        let mut names: Vec<_> = parser.get_subcommands().map(|s| s.get_name()).collect();
+        if !names.contains(&"help") {
+            names.push("help");
+        }
+        names.sort_unstable();
+        let mut catalog: Vec<_> = COMMAND_ROUTES.iter().map(|row| row.0).collect();
+        catalog.sort_unstable();
+        assert_eq!(names, catalog);
+        for (command, binary, _) in COMMAND_ROUTES {
+            if let Some(component) = Component::value_variants()
+                .iter()
+                .find(|c| c.name() == *command)
+            {
+                assert_eq!(
+                    component.binary(),
+                    format!("{binary}{}", std::env::consts::EXE_SUFFIX)
+                );
+            }
+        }
+    }
 }
 
 fn toolchain(args: ToolchainArgs) -> ExitCode {
