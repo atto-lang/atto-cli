@@ -109,3 +109,30 @@ fn regeneration_check_detects_drift_without_overwriting() {
     assert_eq!(conflicting.status.code(), Some(2));
     assert_eq!(fs::read(&path).unwrap(), edited);
 }
+
+#[test]
+fn bundled_parser_uses_embedded_schema_and_explicit_arguments() {
+    let project = tempfile::tempdir().unwrap();
+    fs::write(project.path().join(".cli-flags.toml"), "not the installed schema").unwrap();
+    let direct = Command::new(env!("CARGO_BIN_EXE_atto-gen"))
+        .current_dir(project.path())
+        .env("ATTO_GEN_DIR", "ambient-dir")
+        .env("ATTO_GEN_SERIAL", "true")
+        .args(["actor", "Example", "--dry-run"])
+        .output().unwrap();
+    assert!(direct.status.success(), "{direct:?}");
+    assert!(String::from_utf8_lossy(&direct.stdout).starts_with("define actor Example as"));
+    assert!(!project.path().join("ambient-dir").exists());
+    assert_eq!(direct.stdout, gen(project.path(), &["actor", "Example", "--dry-run"]).stdout);
+    for args in [
+        &["module", "Example", "--serial"][..],
+        &["module", "Example", "--bogus"][..],
+        &["module", "Example", "--dir"][..],
+        &["unknown", "module", "Example"][..],
+    ] {
+        let result = gen(project.path(), args);
+        assert_eq!(result.status.code(), Some(2), "{args:?}: {result:?}");
+        assert!(result.stdout.is_empty());
+    }
+    assert_eq!(fs::read_dir(project.path()).unwrap().count(), 1);
+}
