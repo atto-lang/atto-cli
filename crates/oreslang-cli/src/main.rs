@@ -400,8 +400,16 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("coverage", "atto-coverage", "managed or local"),
     ("format", "atto-format", "managed or local; fmt alias"),
     ("replay", "atto-replay", "managed or local"),
-    ("analyze", "ores-analyze", "local; analyzer preview, issue #10"),
-    ("profile", "atto-profiler", "local; profiler preview, no CLI target yet"),
+    (
+        "analyze",
+        "ores-analyze",
+        "local; analyzer preview, issue #10",
+    ),
+    (
+        "profile",
+        "atto-profiler",
+        "local; profiler preview, no CLI target yet",
+    ),
     ("deploy", "atto-topology", "local planning adapter only"),
     ("check", "atto", "built-in"),
     ("borrow-check", "atto", "built-in orchestration"),
