@@ -33,6 +33,16 @@ pub struct BuildArgs {
 }
 
 impl BuildArgs {
+    /// Construct the verified scalar coverage profile from parsed component arguments.
+    pub fn function_coverage(file: PathBuf, output: PathBuf, compiler: Option<OsString>) -> Self {
+        Self {
+            file,
+            coverage: Mode::Functions,
+            output,
+            compiler,
+        }
+    }
+
     pub fn needs_compiler(&self) -> bool {
         return self.compiler.is_none();
     }
