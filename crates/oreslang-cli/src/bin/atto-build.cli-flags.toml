@@ -1,0 +1,27 @@
+[parse]
+allow_unknown = false
+positionals_env = "ATTO_BUILD_POSITIONALS"
+unknown_options_env = "ATTO_BUILD_UNKNOWN"
+errors_env = "ATTO_BUILD_ERRORS"
+
+[env]
+load = false
+
+[flags.coverage]
+env = "ATTO_BUILD_COVERAGE"
+aliases = ["coverage"]
+type = "string"
+help = "Instrument the verified functions profile."
+
+[flags.output]
+env = "ATTO_BUILD_OUTPUT"
+aliases = ["output"]
+short = "o"
+type = "string"
+help = "New Wasm output; existing files are never overwritten."
+
+[flags.compiler]
+env = "ATTO_BUILD_COMPILER"
+aliases = ["compiler"]
+type = "string"
+help = "Compiler implementing the functions coverage profile."
