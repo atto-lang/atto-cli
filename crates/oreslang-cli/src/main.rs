@@ -57,7 +57,12 @@ enum Command {
     /// Delegate live debugging to atto-debug.
     Debug(ExtensionArgs),
     /// Format Atto source using the standalone Rust formatter.
+    #[command(visible_alias = "fmt")]
     Format(ExtensionArgs),
+    /// Run the static analyzer preview (issue #10) through ores-analyze.
+    Analyze(ExtensionArgs),
+    /// Run the profiler preview through atto-profiler.
+    Profile(ExtensionArgs),
     /// Compare saved event traces using atto-replay.
     Replay(ExtensionArgs),
     /// List command ownership and component installation routes.
@@ -278,7 +283,7 @@ fn main() -> ExitCode {
                 "ATTO_DEBUG_DISPATCH_ACTIVE",
             );
         }
-        Some("format") => {
+        Some("format" | "fmt") => {
             return extension(
                 ExtensionArgs {
                     args: raw.collect(),
@@ -287,6 +292,16 @@ fn main() -> ExitCode {
                 "ATTO_FORMAT_CLI",
                 "ATTO_FORMAT_DISPATCH_ACTIVE",
             );
+        }
+        Some("analyze") => {
+            return analyze(ExtensionArgs {
+                args: raw.collect(),
+            })
+        }
+        Some("profile") => {
+            return profile(ExtensionArgs {
+                args: raw.collect(),
+            })
         }
         Some("replay") => {
             return extension(
@@ -350,6 +365,8 @@ fn main() -> ExitCode {
             "ATTO_FORMAT_CLI",
             "ATTO_FORMAT_DISPATCH_ACTIVE",
         ),
+        Command::Analyze(args) => analyze(args),
+        Command::Profile(args) => profile(args),
         Command::Replay(args) => extension(
             args,
             Component::Replay,
@@ -381,8 +398,18 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ),
     ("gen", "atto-gen", "managed or local"),
     ("coverage", "atto-coverage", "managed or local"),
-    ("format", "atto-format", "managed or local"),
+    ("format", "atto-format", "managed or local; fmt alias"),
     ("replay", "atto-replay", "managed or local"),
+    (
+        "analyze",
+        "ores-analyze",
+        "local; analyzer preview, issue #10",
+    ),
+    (
+        "profile",
+        "atto-profiler",
+        "local; profiler preview, no CLI target yet",
+    ),
     ("deploy", "atto-topology", "local planning adapter only"),
     ("check", "atto", "built-in"),
     ("borrow-check", "atto", "built-in orchestration"),
@@ -793,6 +820,34 @@ fn local_extension(
     }
     eprintln!("atto {command_name}: {tool} extension not installed; install the matching toolchain component or set {override_env}");
     ExitCode::from(2)
+}
+
+/// Local-only preview route for the static analyzer (issue #10). No managed
+/// component catalog entry yet; the `ores-analyze` binary must be installed
+/// next to the launcher or on PATH, or selected via `ATTO_ANALYZE_CLI`.
+fn analyze(args: ExtensionArgs) -> ExitCode {
+    local_extension(
+        args.args,
+        "analyze",
+        "ores-analyze",
+        &format!("ores-analyze{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_ANALYZE_CLI",
+        "ATTO_ANALYZE_DISPATCH_ACTIVE",
+    )
+}
+
+/// Local-only preview route for the profiler. No managed component catalog
+/// entry yet; the `atto-profiler` binary must be installed next to the
+/// launcher or on PATH, or selected via `ATTO_PROFILER_CLI`.
+fn profile(args: ExtensionArgs) -> ExitCode {
+    local_extension(
+        args.args,
+        "profile",
+        "atto-profiler",
+        &format!("atto-profiler{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_PROFILER_CLI",
+        "ATTO_PROFILER_DISPATCH_ACTIVE",
+    )
 }
 
 fn index_needs_compiler(args: &[OsString]) -> bool {
