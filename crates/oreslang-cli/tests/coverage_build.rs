@@ -91,13 +91,13 @@ fn standalone_build_parser_rejects_ambiguous_or_ambient_options_before_compiler(
     let source = dir.path().join("source.atto");
     let compiler = dir.path().join("compiler");
     let output = dir.path().join("artifact.wasm");
-    let marker = dir.path().join("called");
     fs::write(&source, "fnc main() -> int { return 42; }").unwrap();
     executable(&compiler, "#!/bin/sh\ntouch \"$2.called\"\nexit 7\n");
     let source_marker = source.with_extension("atto.called");
     let run = |extra: &[&str], explicit: bool| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_atto-build"));
-        command.env("ATTO_BUILD_COVERAGE", "functions")
+        command
+            .env("ATTO_BUILD_COVERAGE", "functions")
             .env("ATTO_BUILD_OUTPUT", &output)
             .env("ATTO_BUILD_COMPILER", &compiler)
             .env("ATTO_MANAGED_COMPILER", &compiler);
@@ -122,5 +122,4 @@ fn standalone_build_parser_rejects_ambiguous_or_ambient_options_before_compiler(
     assert_eq!(result.status.code(), Some(2));
     assert!(!output.exists());
     assert!(!source_marker.exists());
-    assert!(!marker.exists());
 }
