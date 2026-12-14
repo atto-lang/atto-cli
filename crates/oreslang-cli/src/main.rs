@@ -67,6 +67,7 @@ enum Command {
     /// Show the compiler backend that the CLI will use.
     Doctor(DoctorArgs),
     /// Inspect or preinstall components from this release's toolchain.
+    #[command(visible_alias = "component")]
     Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
@@ -109,6 +110,11 @@ enum ToolchainAction {
     /// Download and verify components and their pinned dependencies.
     Install {
         #[arg(required = true, num_args = 1.., value_enum)]
+        components: Vec<Component>,
+    },
+    /// Verify cached components and dependencies without downloading or installing.
+    Verify {
+        #[arg(value_enum)]
         components: Vec<Component>,
     },
     /// Import a previously downloaded, release-pinned component archive.
@@ -462,6 +468,7 @@ fn toolchain(args: ToolchainArgs) -> ExitCode {
                 Ok(())
             }
             ToolchainAction::Install { components } => catalog.preinstall(&components),
+            ToolchainAction::Verify { components } => catalog.verify(&components),
             ToolchainAction::Import { component, archive } => catalog.import(component, &archive),
         }
     });

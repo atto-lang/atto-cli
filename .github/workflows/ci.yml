@@ -36,6 +36,8 @@ jobs:
         run: |
           node --version
           node scripts/qualify-generated-source.mjs --self-test
+      - name: Exhaustive read-only component verification model
+        run: node formal/component-verification-v1.mjs
       - name: Format
         run: cargo fmt --all --check
       - name: Test
