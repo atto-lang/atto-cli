@@ -1,6 +1,7 @@
 mod borrow_check;
 mod doctor_inventory;
 mod portable_check;
+mod workspace_plan;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_cli::backend::{
@@ -76,6 +77,8 @@ enum Command {
     Toolchain(ToolchainArgs),
     /// Print the AttoLang CLI version.
     Version,
+    /// Preview affected units from explicitly supplied normalized workspace graphs.
+    WorkspacePlan(workspace_plan::PlanArgs),
 }
 
 #[derive(Debug, Args)]
@@ -378,6 +381,7 @@ fn main() -> ExitCode {
         Command::Doctor(args) => doctor(args),
         Command::Toolchain(args) => toolchain(args),
         Command::Version => version(),
+        Command::WorkspacePlan(args) => workspace_plan::run(args),
     };
 }
 
@@ -418,6 +422,7 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("toolchain", "atto", "built-in list/install/import"),
     ("commands", "atto", "built-in inventory"),
     ("version", "atto", "built-in"),
+    ("workspace-plan", "atto", "built-in unverified preview"),
     ("help", "atto", "built-in"),
 ];
 
