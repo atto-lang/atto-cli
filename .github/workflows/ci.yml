@@ -32,6 +32,10 @@ jobs:
         with:
           toolchain: 1.78.0
           components: rustfmt
+      - name: Exhaustive read-only component verification model
+        run: |
+          node --version
+          node formal/component-verification-v1.mjs
       - name: Format
         run: cargo fmt --all --check
       - name: Test
