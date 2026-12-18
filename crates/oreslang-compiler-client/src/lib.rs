@@ -1,3 +1,15 @@
+pub mod artifact_adapter;
+pub mod check_adapter;
+pub mod delegation;
+pub mod machine_target;
+#[cfg(test)]
+mod native_process;
+pub mod object_format;
+pub mod publication;
+pub mod resolver;
+pub mod route_binding;
+pub mod wasm_scalar;
+
 use oreslang_protocol::{Diagnostic, DiagnosticRange, DiagnosticSeverity};
 use regex::Regex;
 use std::env;

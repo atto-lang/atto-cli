@@ -1,0 +1,72 @@
+name: Atto compiler resolver bounded model v1
+on:
+  pull_request:
+    paths:
+      - 'tools/attoc-resolver-model-v1.mjs'
+      - '.github/workflows/attoc-resolver-model-v1.yml'
+      - 'tools/attoc-resolver-*-v1.*'
+      - 'crates/oreslang-compiler-client/src/**'
+      - 'crates/oreslang-cli/**'
+      - 'tools/attoc-capability-v1/**'
+      - 'formal/attoc/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify checkout and execute model
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo "EXACT_SOURCE_HEAD=$EXPECTED_HEAD"
+          echo "EXACT_SOURCE_TREE=$(git rev-parse 'HEAD^{tree}')"
+          node --version
+          node tools/attoc-resolver-model-v1.mjs
+          node tools/attoc-resolver-generate-v1.mjs > /tmp/attoc-vectors.tsv
+          cmp /tmp/attoc-vectors.tsv tools/attoc-resolver-vectors-v1.tsv
+          rustc --version
+          rustc --edition=2021 --test -O crates/oreslang-compiler-client/src/resolver.rs -o /tmp/attoc-resolver-tests
+          /tmp/attoc-resolver-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/check_adapter.rs -o /tmp/attoc-adapter-tests
+          /tmp/attoc-adapter-tests
+          node tools/attoc-resolver-publication-model-v1.mjs
+          node tools/attoc-resolver-admission-model-v1.mjs
+          ATTOC_CLANG_SMOKE=1 node --test tools/attoc-capability-v1/*.test.mjs
+          node tools/attoc-resolver-delegation-model-v1.mjs
+          node tools/attoc-resolver-closure-model-v1.mjs
+          node tools/attoc-resolver-concurrent-publish-model-v1.mjs
+          node tools/attoc-resolver-route-table-v1.mjs
+          node tools/attoc-resolver-byte-publication-model-v1.mjs
+          node tools/attoc-resolver-process-model-v1.mjs
+          node tools/attoc-resolver-process-queue-model-v1.mjs
+          node tools/attoc-resolver-object-family-model-v1.mjs
+          node tools/attoc-resolver-wasm-scalar-model-v1.mjs
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/delegation.rs -o /tmp/attoc-delegation-tests
+          /tmp/attoc-delegation-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/artifact_adapter.rs -o /tmp/attoc-artifact-adapter-tests
+          /tmp/attoc-artifact-adapter-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/publication.rs -o /tmp/attoc-native-publication-tests
+          /tmp/attoc-native-publication-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/object_format.rs -o /tmp/attoc-object-format-tests
+          /tmp/attoc-object-format-tests
+          rustc --edition=2021 --test crates/oreslang-compiler-client/src/wasm_scalar.rs -o /tmp/attoc-wasm-scalar-tests
+          /tmp/attoc-wasm-scalar-tests
+      - name: Execute public CLI integration tests
+        run: |
+          cargo test --locked -p oreslang-compiler-client route_binding::tests
+          cargo test --locked -p oreslang-compiler-client machine_target::tests
+          cargo test --locked -p oreslang-compiler-client native_process::tests
+          cargo test --locked -p oreslang-cli --test attoc_preview
+          cargo run --locked -p oreslang-cli --bin attoc -- list-backends
+          cargo run --locked -p oreslang-cli --bin attoc -- plan --preview-registry examples/attoc-preview-registry-v1.json --target linux --arch amd64 --abi gnu --emit exe --profile strict-aot --scope host --gc none
