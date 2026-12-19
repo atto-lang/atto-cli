@@ -244,6 +244,11 @@ pub struct PermissionArgs {
 }
 
 impl PermissionArgs {
+    pub fn restricts_source_scan(&self) -> bool {
+        self.allow_read.is_some() || self.deny_read.is_some() || self.allow_import.is_some()
+            || self.deny_import.is_some() || matches!(self.permission_check, PermissionCheck::Compile)
+    }
+
     pub fn backend_args(&self) -> Vec<OsString> {
         let mut args = vec![OsString::from(format!(
             "--permission-check={}",
@@ -349,6 +354,8 @@ pub fn validate_compiler_arg(raw: &str) -> Result<OsString, String> {
 
 #[derive(Debug, Args)]
 pub struct RunArgs {
+    #[command(flatten)]
+    pub lints: crate::cycles::Options,
     /// AttoLang source file to execute (.atto canonical; .ores remains compatible).
     #[arg(required = true, value_name = "FILE")]
     pub file: PathBuf,
@@ -394,6 +401,9 @@ pub fn profiled_permissioned_compiler_command(
 }
 
 pub fn run(args: RunArgs, pinned_compiler: Option<OsString>) -> ExitCode {
+    if !crate::cycles::preflight(std::slice::from_ref(&args.file), &args.lints, args.permissions.restricts_source_scan()) {
+        return ExitCode::from(1);
+    }
     let mut backend = args.backend;
     backend.compiler = backend.compiler.or(pinned_compiler);
     let command =
