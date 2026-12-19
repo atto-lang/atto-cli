@@ -582,7 +582,11 @@ fn managed(
 }
 
 fn check(args: CheckArgs) -> ExitCode {
-    if !oreslang_cli::cycles::preflight(&args.files, &args.lints, args.permissions.restricts_source_scan()) {
+    if !oreslang_cli::cycles::preflight(
+        &args.files,
+        &args.lints,
+        args.permissions.restricts_source_scan(),
+    ) {
         return ExitCode::from(1);
     }
     if args.diagnostic_profile == Some(DiagnosticProfile::PortableJsonlV1) {

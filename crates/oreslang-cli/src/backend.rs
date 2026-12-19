@@ -245,8 +245,11 @@ pub struct PermissionArgs {
 
 impl PermissionArgs {
     pub fn restricts_source_scan(&self) -> bool {
-        self.allow_read.is_some() || self.deny_read.is_some() || self.allow_import.is_some()
-            || self.deny_import.is_some() || matches!(self.permission_check, PermissionCheck::Compile)
+        self.allow_read.is_some()
+            || self.deny_read.is_some()
+            || self.allow_import.is_some()
+            || self.deny_import.is_some()
+            || matches!(self.permission_check, PermissionCheck::Compile)
     }
 
     pub fn backend_args(&self) -> Vec<OsString> {
@@ -401,7 +404,11 @@ pub fn profiled_permissioned_compiler_command(
 }
 
 pub fn run(args: RunArgs, pinned_compiler: Option<OsString>) -> ExitCode {
-    if !crate::cycles::preflight(std::slice::from_ref(&args.file), &args.lints, args.permissions.restricts_source_scan()) {
+    if !crate::cycles::preflight(
+        std::slice::from_ref(&args.file),
+        &args.lints,
+        args.permissions.restricts_source_scan(),
+    ) {
         return ExitCode::from(1);
     }
     let mut backend = args.backend;
