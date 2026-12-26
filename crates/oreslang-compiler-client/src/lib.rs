@@ -13,10 +13,60 @@ pub const BACKEND_NO_VERDICT: &str = "ATTO-E-BACKEND-NO-VERDICT";
 
 const DEFAULT_COMPILER_PROGRAM: &str = "oreslang-compiler";
 
+/// How the compiler reports diagnostics to this client.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DiagnosticsProtocol {
+    /// `--check FILE`, diagnostics scraped from human-readable output.
+    LegacyText,
+    /// `--diagnostics-v2 FILE UNIT GIT_SHA` (atto-spec structured compiler
+    /// diagnostics). The SHA is caller-declared identity, not authentication.
+    StructuredV2 { compiler_git_sha: String },
+    /// v2 was requested but its configuration is unusable; every check
+    /// reports no verdict instead of silently falling back to text scraping.
+    Misconfigured { reason: String },
+}
+
+pub const DIAGNOSTICS_PROTOCOL_ENV: &str = "ATTO_COMPILER_DIAGNOSTICS";
+pub const COMPILER_GIT_SHA_ENV: &str = "ATTO_COMPILER_GIT_SHA";
+
+impl DiagnosticsProtocol {
+    pub fn from_env() -> Self {
+        Self::from_values(
+            env::var(DIAGNOSTICS_PROTOCOL_ENV).ok().as_deref(),
+            env::var(COMPILER_GIT_SHA_ENV).ok().as_deref(),
+        )
+    }
+
+    pub fn from_values(protocol: Option<&str>, git_sha: Option<&str>) -> Self {
+        match protocol.map(str::trim) {
+            None | Some("") | Some("text") | Some("legacy") => Self::LegacyText,
+            Some("v2") => match git_sha.map(str::trim) {
+                Some(sha) if structured::is_valid_git_sha(sha) => Self::StructuredV2 {
+                    compiler_git_sha: sha.to_owned(),
+                },
+                Some(_) => Self::Misconfigured {
+                    reason: format!(
+                        "{COMPILER_GIT_SHA_ENV} must be a full lowercase nonzero 40- or 64-digit hex SHA"
+                    ),
+                },
+                None => Self::Misconfigured {
+                    reason: format!(
+                        "{DIAGNOSTICS_PROTOCOL_ENV}=v2 requires {COMPILER_GIT_SHA_ENV}"
+                    ),
+                },
+            },
+            Some(other) => Self::Misconfigured {
+                reason: format!("unsupported {DIAGNOSTICS_PROTOCOL_ENV} value '{other}'"),
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompilerCommand {
     pub program: OsString,
     pub prefix_args: Vec<OsString>,
+    pub protocol: DiagnosticsProtocol,
 }
 
 impl CompilerCommand {
@@ -25,6 +75,7 @@ impl CompilerCommand {
             return Self {
                 program: OsString::from("java"),
                 prefix_args: vec![OsString::from("-jar"), jar],
+                protocol: DiagnosticsProtocol::from_env(),
             };
         }
 
@@ -33,6 +84,7 @@ impl CompilerCommand {
                 .or_else(Self::bundled_compiler)
                 .unwrap_or_else(|| OsString::from(DEFAULT_COMPILER_PROGRAM)),
             prefix_args: Vec::new(),
+            protocol: DiagnosticsProtocol::from_env(),
         }
     }
 
@@ -52,7 +104,13 @@ impl CompilerCommand {
         Self {
             program: program.into(),
             prefix_args: Vec::new(),
+            protocol: DiagnosticsProtocol::from_env(),
         }
+    }
+
+    pub fn with_protocol(mut self, protocol: DiagnosticsProtocol) -> Self {
+        self.protocol = protocol;
+        self
     }
 
     pub fn with_prefix_args(mut self, args: impl IntoIterator<Item = OsString>) -> Self {
@@ -138,6 +196,21 @@ impl CompilerClient {
             .parent()
             .ok_or_else(|| CompilerClientError::InvalidPath(absolute.clone()))?;
 
+        match &self.command.protocol {
+            DiagnosticsProtocol::LegacyText => {}
+            DiagnosticsProtocol::StructuredV2 { compiler_git_sha } => {
+                return structured::check_file_v2(&self.command, &absolute, cwd, compiler_git_sha);
+            }
+            DiagnosticsProtocol::Misconfigured { reason } => {
+                return Ok(CheckResult {
+                    success: false,
+                    exit_code: None,
+                    diagnostics: vec![no_verdict(&absolute, reason)],
+                    raw_output: String::new(),
+                });
+            }
+        }
+
         let mut command = Command::new(&self.command.program);
         command
             .args(&self.command.prefix_args)
@@ -175,6 +248,12 @@ impl CompilerClient {
     }
 }
 
+pub(crate) fn no_verdict(path: &Path, reason: &str) -> Diagnostic {
+    let mut diagnostic = Diagnostic::error(path.to_path_buf(), 1, 1, reason);
+    diagnostic.code = Some(BACKEND_NO_VERDICT.to_owned());
+    diagnostic
+}
+
 fn absolute_path(path: &Path) -> Result<PathBuf, CompilerClientError> {
     if path.is_absolute() {
         return Ok(path.to_path_buf());
@@ -188,7 +267,7 @@ fn absolute_path(path: &Path) -> Result<PathBuf, CompilerClientError> {
         })
 }
 
-fn join_output(stdout: &[u8], stderr: &[u8]) -> String {
+pub(crate) fn join_output(stdout: &[u8], stderr: &[u8]) -> String {
     let stdout = String::from_utf8_lossy(stdout);
     let stderr = String::from_utf8_lossy(stderr);
     match (stdout.trim().is_empty(), stderr.trim().is_empty()) {
@@ -267,6 +346,7 @@ pub fn os_string(value: impl AsRef<OsStr>) -> OsString {
     value.as_ref().to_os_string()
 }
 
+mod structured;
 mod supervisor;
 pub use supervisor::CompilerSupervisor;
 

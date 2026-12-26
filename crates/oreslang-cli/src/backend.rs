@@ -1,5 +1,5 @@
 use clap::{Args, ValueEnum};
-use oreslang_compiler_client::CompilerCommand;
+use oreslang_compiler_client::{CompilerCommand, DiagnosticsProtocol};
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
@@ -381,6 +381,39 @@ pub fn permissioned_compiler_command(
     permissions: &PermissionArgs,
 ) -> CompilerCommand {
     compiler_command(backend).with_prefix_args(permissions.backend_args())
+}
+
+/// Command for diagnostics-only uses (`check`, `lsp`).
+///
+/// The structured `--diagnostics-v2` transport is exactly
+/// `MODE FILE UNIT GIT_SHA`: it carries no permission or build-profile flags.
+/// Default permissions (runtime check, no scopes) are irrelevant to a
+/// compile-only report and are omitted. Any explicit permission or profile
+/// setting would change the verdict, so it fails closed instead of being
+/// silently dropped.
+pub fn diagnostics_compiler_command(
+    backend: &BackendArgs,
+    permissions: &PermissionArgs,
+    profile: &BuildProfileArgs,
+) -> CompilerCommand {
+    let base = compiler_command(backend);
+    if base.protocol == DiagnosticsProtocol::LegacyText {
+        return base
+            .with_prefix_args(profile.backend_args())
+            .with_prefix_args(permissions.backend_args());
+    }
+    let default_permissions = permissions.backend_args()
+        == [OsString::from("--permission-check=runtime")];
+    if !matches!(base.protocol, DiagnosticsProtocol::StructuredV2 { .. })
+        || (default_permissions && profile.backend_args().is_empty())
+    {
+        return base;
+    }
+    base.with_protocol(DiagnosticsProtocol::Misconfigured {
+        reason: "diagnostics-v2 does not carry permission or build-profile flags; \
+                 remove them or unset ATTO_COMPILER_DIAGNOSTICS"
+            .to_owned(),
+    })
 }
 
 pub fn profiled_permissioned_compiler_command(

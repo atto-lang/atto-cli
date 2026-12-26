@@ -5,7 +5,7 @@ mod workspace_plan;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use oreslang_cli::backend::{
-    self, compiler_command, permissioned_compiler_command, profiled_permissioned_compiler_command,
+    self, compiler_command, diagnostics_compiler_command,
     BackendArgs, BuildProfileArgs, PermissionArgs, RunArgs,
 };
 use oreslang_cli::components::{self, Component};
@@ -569,7 +569,7 @@ fn check(args: CheckArgs) -> ExitCode {
     if args.diagnostic_profile == Some(DiagnosticProfile::PortableJsonlV1) {
         return portable_check_profile(args);
     }
-    let client = CompilerClient::new(profiled_permissioned_compiler_command(
+    let client = CompilerClient::new(diagnostics_compiler_command(
         &args.backend,
         &args.permissions,
         &args.profile,
@@ -881,7 +881,11 @@ fn lsp(args: LspArgs) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let command = permissioned_compiler_command(&args.backend, &args.permissions);
+    let command = diagnostics_compiler_command(
+        &args.backend,
+        &args.permissions,
+        &BuildProfileArgs::default(),
+    );
     match oreslang_lsp::run_stdio(command) {
         Ok(0) => ExitCode::SUCCESS,
         Ok(code) => ExitCode::from(code.clamp(0, u8::MAX as i32) as u8),
