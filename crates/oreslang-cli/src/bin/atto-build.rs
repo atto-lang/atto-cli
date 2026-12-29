@@ -55,6 +55,13 @@ fn parse() -> Result<Option<coverage_build::BuildArgs>, Box<dyn std::error::Erro
             None => (arg.as_str(), None),
         };
         let canonical = match key {
+            "--allow" | "--warn" | "--deny" | "--forbid" | "--dependency-graph" => key,
+            "--deny-warnings" | "--explain-dependencies" => {
+                if inline.is_some() || !seen.insert(key) {
+                    return Err("expected one boolean dependency flag".into());
+                }
+                continue;
+            }
             "--coverage" => "coverage",
             "--output" | "-o" => "output",
             "--compiler" => "compiler",
@@ -99,11 +106,21 @@ fn parse() -> Result<Option<coverage_build::BuildArgs>, Box<dyn std::error::Erro
         .filter(|v| !v.is_empty())
         .ok_or("explicit --output is required")?;
     let compiler = values.get("ATTO_BUILD_COMPILER").map(OsString::from);
-    Ok(Some(coverage_build::BuildArgs::function_coverage(
+    let mut build = coverage_build::BuildArgs::function_coverage(
         PathBuf::from(&parsed.extras[0]),
         PathBuf::from(output),
         compiler,
-    )))
+    );
+    build.lints = oreslang_cli::cycles::Options {
+        allow: values.get("ATTO_BUILD_ALLOW").cloned(),
+        warn: values.get("ATTO_BUILD_WARN").cloned(),
+        deny: values.get("ATTO_BUILD_DENY").cloned(),
+        forbid: values.get("ATTO_BUILD_FORBID").cloned(),
+        dependency_graph: values.get("ATTO_BUILD_DEPENDENCY_GRAPH").cloned(),
+        deny_warnings: values.contains_key("ATTO_BUILD_DENY_WARNINGS"),
+        explain_dependencies: values.contains_key("ATTO_BUILD_EXPLAIN_DEPENDENCIES"),
+    };
+    Ok(Some(build))
 }
 
 fn main() -> ExitCode {

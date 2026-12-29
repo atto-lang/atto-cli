@@ -32,6 +32,12 @@ struct Cli {
 enum Command {
     /// Parse, resolve, and type-check AttoLang without executing guest code.
     Check(CheckArgs),
+    /// Analyze a resolved v1 dependency graph without executing guest code.
+    DependencyCheck {
+        graph: PathBuf,
+        #[command(flatten)]
+        lints: oreslang_cli::cycles::Options,
+    },
     /// Independently verify compiler-exported typed borrow CFG with the canonical Rust oracle.
     BorrowCheck(borrow_check::BorrowCheckArgs),
     /// Execute an AttoLang program with explicit host-I/O permissions.
@@ -147,6 +153,8 @@ enum DiagnosticProfile {
 
 #[derive(Debug, Args)]
 struct CheckArgs {
+    #[command(flatten)]
+    lints: oreslang_cli::cycles::Options,
     /// AttoLang source files to check (.atto canonical; .ores remains compatible).
     #[arg(required = true, value_name = "FILE")]
     files: Vec<PathBuf>,
@@ -331,6 +339,13 @@ fn main() -> ExitCode {
 
     return match parse_cli().command {
         Command::Check(args) => check(args),
+        Command::DependencyCheck { graph, lints } => {
+            if oreslang_cli::cycles::resolved(&graph, &lints) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
         Command::BorrowCheck(args) => borrow_check::run(args),
         Command::Run(args) => {
             let needs_compiler = args.backend.compiler.is_none()
@@ -417,6 +432,7 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("deploy", "atto-topology", "local planning adapter only"),
     ("check", "atto", "built-in"),
     ("borrow-check", "atto", "built-in orchestration"),
+    ("dependency-check", "atto", "built-in diagnostics"),
     ("lsp", "atto", "built-in"),
     ("doctor", "atto", "built-in"),
     ("toolchain", "atto", "built-in list/install/import"),
@@ -566,6 +582,13 @@ fn managed(
 }
 
 fn check(args: CheckArgs) -> ExitCode {
+    if !oreslang_cli::cycles::preflight(
+        &args.files,
+        &args.lints,
+        args.permissions.restricts_source_scan(),
+    ) {
+        return ExitCode::from(1);
+    }
     if args.diagnostic_profile == Some(DiagnosticProfile::PortableJsonlV1) {
         return portable_check_profile(args);
     }
