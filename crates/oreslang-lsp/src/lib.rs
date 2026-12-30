@@ -112,6 +112,7 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                                 json!({
                                     "capabilities": {
                                         "positionEncoding": "utf-16",
+                                        "codeActionProvider": true,
                                         "textDocumentSync": {
                                             "openClose": true,
                                             "change": 1,
@@ -144,6 +145,15 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                         break;
                     }
                     Some("$/cancelRequest") => {}
+                    Some("textDocument/codeAction") => {
+                        if let Some(id) = id {
+                            write_response(
+                                &mut writer,
+                                id,
+                                lifetime_actions(&message, &documents),
+                            )?;
+                        }
+                    }
                     Some("textDocument/didOpen") => {
                         if let Some((uri, text, version)) = parse_did_open(&message) {
                             let path = uri_to_path(&uri);
@@ -343,6 +353,82 @@ fn parse_did_save(message: &Value) -> Option<(String, Option<String>)> {
         .and_then(Value::as_str)
         .map(str::to_owned);
     Some((uri, text))
+}
+
+// Only remove an entire, standalone invalid assertion. The compiler must
+// infer a returned loan or the author must name its origin in the signature.
+fn lifetime_actions(message: &Value, documents: &HashMap<String, Document>) -> Value {
+    let Some(uri) = text_document_uri(message) else {
+        return json!([]);
+    };
+    let Some(doc) = documents.get(&uri) else {
+        return json!([]);
+    };
+    if doc.dirty
+        || message
+            .pointer("/params/context/only")
+            .and_then(Value::as_array)
+            .is_some_and(|kinds| !kinds.iter().any(|kind| kind == "quickfix"))
+    {
+        return json!([]);
+    }
+    let mut actions = Vec::new();
+    for diagnostic in message
+        .pointer("/params/context/diagnostics")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if diagnostic["code"] != "E_LIFETIME_CONTEXT" || diagnostic["source"] != "oreslang" {
+            continue;
+        }
+        let start = &diagnostic["range"]["start"];
+        let Some(row) = start["line"].as_u64() else {
+            continue;
+        };
+        let Some(line) = doc.text.lines().nth(row as usize) else {
+            continue;
+        };
+        let statement = line.trim_start_matches([' ', '\t']);
+        if start["character"].as_u64() != Some((line.len() - statement.len()) as u64) {
+            continue;
+        }
+        let Some(args) = statement
+            .strip_prefix("lt!")
+            .or_else(|| statement.strip_prefix("lifetime!"))
+            .and_then(|tail| tail.trim_start().strip_prefix('('))
+            .and_then(|tail| tail.trim_end().strip_suffix(';'))
+            .and_then(|tail| tail.trim_end().strip_suffix(')'))
+        else {
+            continue;
+        };
+        let Some((owner, result)) = args.split_once(',') else {
+            continue;
+        };
+        let mut name = owner.trim().chars();
+        if result.trim() != "result"
+            || !name
+                .next()
+                .is_some_and(|c| c == '_' || c.is_ascii_alphabetic())
+            || !name.all(|c| c == '_' || c.is_ascii_alphanumeric())
+        {
+            continue;
+        }
+        let end = if doc.text.split('\n').nth(row as usize + 1).is_some() {
+            json!({"line":row+1,"character":0})
+        } else {
+            json!({"line":row,"character":line.encode_utf16().count()})
+        };
+        actions.push(json!({
+            "title":"Remove invalid lifetime call and use lifetime inference",
+            "kind":"quickfix",
+            "diagnostics":[diagnostic],
+            "edit":{"changes":{(uri.clone()):[{
+                "range":{"start":{"line":row,"character":0},"end":end},"newText":""
+            }]}}
+        }));
+    }
+    Value::Array(actions)
 }
 
 fn text_document_uri(message: &Value) -> Option<String> {
@@ -592,5 +678,48 @@ mod tests {
         assert_eq!(uri, "file:///tmp/a.ores");
         assert_eq!(text, "pub fnc main() {}");
         assert_eq!(version, Some(3));
+    }
+    #[test]
+    fn lifetime_fix_requires_a_current_standalone_assertion() {
+        let uri = "file:///demo.atto";
+        let mut request = json!({"params":{"textDocument":{"uri":uri},"context":{"diagnostics":[{
+            "code":"E_LIFETIME_CONTEXT","source":"oreslang","range":{"start":{"line":1,"character":2}}
+        }]}}});
+        let actions = |line: &str, dirty, msg: &Value| {
+            let doc = Document {
+                path: None,
+                text: format!("fnc f() {{\r\n  {line}\r\n}}"),
+                version: Some(1),
+                dirty,
+                generation: 1,
+            };
+            lifetime_actions(msg, &HashMap::from([(uri.to_owned(), doc)]))
+        };
+        for line in [
+            "lt!(line, result);",
+            "lt! (line, result);",
+            "lifetime!(x,result);",
+            "lifetime! (x, result);",
+        ] {
+            let fixes = actions(line, false, &request);
+            let edit = &fixes[0]["edit"]["changes"][uri][0];
+            assert_eq!(edit["newText"], "");
+            assert_eq!(
+                edit["range"],
+                json!({"start":{"line":1,"character":0},"end":{"line":2,"character":0}})
+            );
+            assert_eq!(actions(line, true, &request), json!([]));
+        }
+        for line in [
+            "lt! a;",
+            "// lt!(a,result);",
+            "lt!(f(),result);",
+            "lt!(a,result); return 1;",
+            "lt!(x,result); // keep",
+        ] {
+            assert_eq!(actions(line, false, &request), json!([]));
+        }
+        request["params"]["context"]["only"] = json!(["refactor"]);
+        assert_eq!(actions("lt!(x,result);", false, &request), json!([]));
     }
 }
