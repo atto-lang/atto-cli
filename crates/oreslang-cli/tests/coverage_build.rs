@@ -84,3 +84,42 @@ fn build_publishes_exact_valid_fixture_and_never_executes_guest() {
     assert_eq!(fs::read(&output).unwrap(), bytes);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn standalone_build_parser_rejects_ambiguous_or_ambient_options_before_compiler() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.atto");
+    let compiler = dir.path().join("compiler");
+    let output = dir.path().join("artifact.wasm");
+    fs::write(&source, "fnc main() -> int { return 42; }").unwrap();
+    executable(&compiler, "#!/bin/sh\ntouch \"$2.called\"\nexit 7\n");
+    let source_marker = source.with_extension("atto.called");
+    let run = |extra: &[&str], explicit: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_atto-build"));
+        command
+            .env("ATTO_BUILD_COVERAGE", "functions")
+            .env("ATTO_BUILD_OUTPUT", &output)
+            .env("ATTO_BUILD_COMPILER", &compiler)
+            .env("ATTO_MANAGED_COMPILER", &compiler);
+        if explicit {
+            command.args(["--coverage=functions", "-o"]).arg(&output);
+        }
+        command.args(extra).arg(&source).output().unwrap()
+    };
+    for extra in [
+        vec!["--coverage=functions"],
+        vec!["--output=other.wasm"],
+        vec!["--allow-unknown"],
+        vec!["--unexpected"],
+        vec!["--compiler="],
+    ] {
+        let result = run(&extra, true);
+        assert_eq!(result.status.code(), Some(2), "{extra:?}");
+        assert!(!output.exists());
+        assert!(!source_marker.exists(), "compiler executed for {extra:?}");
+    }
+    let result = run(&[], false);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(!output.exists());
+    assert!(!source_marker.exists());
+}

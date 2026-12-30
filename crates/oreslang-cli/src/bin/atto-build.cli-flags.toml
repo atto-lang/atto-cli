@@ -1,0 +1,69 @@
+[parse]
+allow_unknown = false
+positionals_env = "ATTO_BUILD_POSITIONALS"
+unknown_options_env = "ATTO_BUILD_UNKNOWN"
+errors_env = "ATTO_BUILD_ERRORS"
+
+[env]
+load = false
+
+[flags.coverage]
+env = "ATTO_BUILD_COVERAGE"
+aliases = ["coverage"]
+type = "string"
+help = "Instrument the verified functions profile."
+
+[flags.output]
+env = "ATTO_BUILD_OUTPUT"
+aliases = ["output"]
+short = "o"
+type = "string"
+help = "New Wasm output; existing files are never overwritten."
+
+[flags.compiler]
+env = "ATTO_BUILD_COMPILER"
+aliases = ["compiler"]
+type = "string"
+help = "Compiler implementing the functions coverage profile."
+
+[flags.allow]
+env = "ATTO_BUILD_ALLOW"
+aliases = ["allow"]
+type = "string"
+help = "Dependency diagnostics: allow."
+
+[flags.warn]
+env = "ATTO_BUILD_WARN"
+aliases = ["warn"]
+type = "string"
+help = "Dependency diagnostics: warn."
+
+[flags.deny]
+env = "ATTO_BUILD_DENY"
+aliases = ["deny"]
+type = "string"
+help = "Dependency diagnostics: deny."
+
+[flags.forbid]
+env = "ATTO_BUILD_FORBID"
+aliases = ["forbid"]
+type = "string"
+help = "Dependency diagnostics: forbid."
+
+[flags.dependency_graph]
+env = "ATTO_BUILD_DEPENDENCY_GRAPH"
+aliases = ["dependency-graph"]
+type = "string"
+help = "Dependency diagnostics: dependency_graph."
+
+[flags.deny_warnings]
+env = "ATTO_BUILD_DENY_WARNINGS"
+aliases = ["deny-warnings"]
+type = "bool"
+help = "Dependency diagnostics: deny_warnings."
+
+[flags.explain_dependencies]
+env = "ATTO_BUILD_EXPLAIN_DEPENDENCIES"
+aliases = ["explain-dependencies"]
+type = "bool"
+help = "Dependency diagnostics: explain_dependencies."

@@ -14,6 +14,9 @@ through the approved Atto release process.
 | `atto gen` | `atto-gen` | None |
 | `atto coverage` | `atto-coverage` | Supplied by the coverage tool as needed |
 | `atto debugger` | `atto-debugger` | Supplied by the debugger tool as needed |
+| `atto debug` | `atto-debug` | Component-owned live interface |
+| `atto format` | `atto-format` | None |
+| `atto replay` | `atto-replay` | None |
 | `atto test` | `atto-test` | Uses the same launcher when the harness invokes `atto` |
 
 ## Command inventory
@@ -32,16 +35,16 @@ package alone.
 | `doctor`, `help`, `version` | Provided by the launcher and usable on an empty component cache. |
 | `toolchain list`, `toolchain install`, `toolchain import` | Provided by the launcher to inspect and provision the cache. |
 
-`atto debug` is a separate draft integration for `atto-debug`.
+`atto debug` delegates to `atto-debug`; release admission remains separate.
 `atto debugger` is the existing capture-analysis command. `atto env` has a
 standalone `atto-env` implementation and a draft launcher integration.
 `workspace-plan` is a draft preview. The deployment project currently
 provides a reference library. An `atto deploy` install will need an
 executable from its owning project and a dry-run contract.
-[Debug](https://github.com/atto-lang/atto-cli/pull/42),
+[Command catalog and installation](COMMANDS.md),
 [environment](https://github.com/atto-lang/atto-cli/pull/48),
 [workspace preview](https://github.com/atto-lang/atto-cli/pull/51),
-[deployment](https://github.com/atto-co/atto-deploy.rs).
+[deployment](https://github.com/atto-lang/atto-deploy.rs).
 
 The catalog currently admits releases owned by `atto-lang`. A deployment
 component from `atto-co` needs an explicit owner binding in the catalog and

@@ -19,6 +19,8 @@ enum Mode {
 
 #[derive(Debug, Args)]
 pub struct BuildArgs {
+    #[command(flatten)]
+    pub lints: crate::cycles::Options,
     #[arg(value_name = "FILE")]
     file: PathBuf,
     /// Only the verified synchronous scalar function profile is admitted.
@@ -33,6 +35,17 @@ pub struct BuildArgs {
 }
 
 impl BuildArgs {
+    /// Construct the verified scalar coverage profile from parsed component arguments.
+    pub fn function_coverage(file: PathBuf, output: PathBuf, compiler: Option<OsString>) -> Self {
+        Self {
+            lints: Default::default(),
+            file,
+            coverage: Mode::Functions,
+            output,
+            compiler,
+        }
+    }
+
     pub fn needs_compiler(&self) -> bool {
         return self.compiler.is_none();
     }
@@ -233,6 +246,9 @@ fn compile(args: BuildArgs, pinned_compiler: Option<OsString>) -> io::Result<()>
     publish(&args.output, &bytes)
 }
 pub fn run(args: BuildArgs, pinned_compiler: Option<OsString>) -> ExitCode {
+    if !crate::cycles::preflight(std::slice::from_ref(&args.file), &args.lints, false) {
+        return ExitCode::from(1);
+    }
     match compile(args, pinned_compiler) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

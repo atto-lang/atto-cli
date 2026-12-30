@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "candidates": [
+    {
+      "backend": "llvm",
+      "target": "linux",
+      "arch": "amd64",
+      "abi": "gnu",
+      "emit": "exe",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rank": 1,
+      "installed_claim": true,
+      "evidence_claim": true,
+      "release": true,
+      "guest_aot": true,
+      "host_aot": true,
+      "guest_zero_gc": true,
+      "host_zero_gc": true,
+      "hard_rt": false
+    },
+    {
+      "backend": "forge",
+      "target": "linux",
+      "arch": "amd64",
+      "abi": "gnu",
+      "emit": "exe",
+      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rank": 2,
+      "installed_claim": true,
+      "evidence_claim": true,
+      "release": true,
+      "guest_aot": true,
+      "host_aot": false,
+      "guest_zero_gc": true,
+      "host_zero_gc": false,
+      "hard_rt": false
+    }
+  ]
+}

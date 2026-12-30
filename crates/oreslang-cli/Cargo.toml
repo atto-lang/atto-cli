@@ -15,8 +15,14 @@ path = "src/main.rs"
 name = "atto"
 path = "src/main.rs"
 
+[[bin]]
+name = "attoc"
+path = "src/bin/attoc.rs"
+
 [dependencies]
+toml = "=0.8.23"
 clap.workspace = true
+flags2env = { git = "https://github.com/flags-2-env/flags-2-env.git", rev = "d1aafd56f8295eeb9ee5c744f23edc387c0dceab" }
 oreslang-compiler-client = { path = "../oreslang-compiler-client" }
 oreslang-lsp = { path = "../oreslang-lsp" }
 oreslang-protocol = { path = "../oreslang-protocol" }
@@ -41,8 +47,6 @@ path = "src/bin/atto-run.rs"
 name = "atto-gen"
 path = "src/bin/atto-gen.rs"
 
-[dev-dependencies]
-toml = "=0.8.23"
 
 [[example]]
 name = "zed-cli-manifest"
