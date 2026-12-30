@@ -17,6 +17,9 @@ through the approved Atto release process.
 | `atto debug` | `atto-debug` | Component-owned live interface |
 | `atto format` | `atto-format` | None |
 | `atto replay` | `atto-replay` | None |
+| `atto env`, `atto venv`, `atto develop` | `atto-env` | None for environment metadata and lock verification |
+| `atto analyze` | `ores-analyze` | None for the advisory lint preview |
+| `atto profile` | `atto-profiler` | None for offline trace analysis |
 | `atto test` | `atto-test` | Uses the same launcher when the harness invokes `atto` |
 
 ## Command inventory
@@ -33,14 +36,12 @@ package alone.
 | `borrow-check` | Built into `atto`. It calls the separate `atto-loan-cfg-export` and `atto-cfg-ssa-check` tools. |
 | `lsp` | Built into `atto`. Independent packaging would need to preserve stdio and the editor command line. |
 | `doctor`, `help`, `version` | Provided by the launcher and usable on an empty component cache. |
-| `toolchain list`, `toolchain install`, `toolchain import` | Provided by the launcher to inspect and provision the cache. |
+| `toolchain list`, `toolchain install`, `toolchain import`, `toolchain verify` | Provided by the launcher to inspect, provision, and verify the cache. |
 
-`atto debug` delegates to `atto-debug`; release admission remains separate.
-`atto debugger` is the existing capture-analysis command. `atto env` has a
-standalone `atto-env` implementation and a draft launcher integration.
-`workspace-plan` is a draft preview. The deployment project currently
-provides a reference library. An `atto deploy` install will need an
-executable from its owning project and a dry-run contract.
+`atto debug` delegates to `atto-debug` for live debugging. `atto debugger`
+analyzes captures. `atto toolchain install env` prepares all three
+environment entry points. The `workspace-plan` preview consumes explicit
+graphs, and `atto deploy plan` delegates to the local `atto-topology` tool.
 [Command catalog and installation](COMMANDS.md),
 [environment](https://github.com/atto-lang/atto-cli/pull/48),
 [workspace preview](https://github.com/atto-lang/atto-cli/pull/51),
@@ -82,7 +83,10 @@ offline with only its pinned compiler. The suite also starts a fresh MCP
 session through `atto index` and repeats initialization offline. Read-only
 indexing must install only index, even when source updates have a pinned
 compiler. `atto gen` generates the same source on first use and offline with
-only its own package installed.
+only its own package installed. The environment case tests shared aliases
+and rejects a changed lock. Analyzer qualification verifies the advisory
+finding and exit status. Profiler qualification verifies the reported
+critical path for a small trace.
 
 ```sh
 ATTO_COMPONENT_CATALOG="$PWD/catalog.json" cargo test --release --locked \

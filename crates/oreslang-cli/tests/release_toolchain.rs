@@ -6,7 +6,7 @@ use component_case::{
 };
 use oreslang_cli::components::{Catalog, Component};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -199,6 +199,89 @@ fn qualify_gen(root: &Path, archives: Option<&Path>) {
     println!("gen produced identical source offline on {TARGET}");
 }
 
+fn qualify_env(root: &Path, archives: Option<&Path>) {
+    let case = CleanCase::new(root, "env-lock");
+    if let Some(archives) = archives {
+        case.import(archives, Component::Env);
+    }
+    let invoke = |offline, args: &[&str]| case.atto(offline).args(args).output().unwrap();
+    assert_ok(invoke(
+        archives.is_some(),
+        &["env", "init", "release-check"],
+    ));
+    assert_ok(invoke(true, &["venv", "create"]));
+    assert_ok(invoke(true, &["env", "lock"]));
+    assert_ok(invoke(true, &["venv", "verify-lock"]));
+    let program = env!("CARGO_BIN_EXE_atto");
+    let develop = || invoke(true, &["develop", "--command", program, "version"]);
+    let version = assert_ok(invoke(true, &["version"]));
+    assert_eq!(assert_ok(develop()).stdout, version.stdout);
+    fs::write(case.workspace.join("atto.env.lock"), b"modified\n").unwrap();
+    assert_refused(develop(), "lock snapshot does not match manifest");
+    case.assert_cache(&[Component::Env]);
+    println!("env aliases shared one package and rejected a changed lock on {TARGET}");
+}
+
+fn qualify_analyzer(root: &Path, archives: Option<&Path>) {
+    let case = CleanCase::new(root, "analyzer-preview");
+    if let Some(archives) = archives {
+        case.import(archives, Component::Analyze);
+    }
+    let source = "lint input.atto";
+    fs::write(case.workspace.join(source), "unsafe /* ignored unsafe */\n").unwrap();
+    let lint = |offline| {
+        case.atto(offline)
+            .args(["analyze", "--lint-preview", source])
+            .output()
+            .unwrap()
+    };
+    let first = lint(archives.is_some());
+    assert_eq!(first.status.code(), Some(1), "{first:?}");
+    let report: Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(report["advisory_only"], true);
+    assert_eq!(report["compiler_certified"], false);
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+    let repeated = lint(true);
+    assert_eq!(repeated.status, first.status);
+    assert_eq!(repeated.stdout, first.stdout);
+    case.assert_cache(&[Component::Analyze]);
+    println!("analyze preserved its advisory finding and exit status on {TARGET}");
+}
+
+fn qualify_profiler(root: &Path, archives: Option<&Path>) {
+    let case = CleanCase::new(root, "profile-trace");
+    if let Some(archives) = archives {
+        case.import(archives, Component::Profile);
+    }
+    let trace_file = "work trace.json";
+    let trace = json!({
+        "complete": true,
+        "dropped": 0,
+        "segments": [
+            {"id": 1, "work_ns": 4, "predecessors": []},
+            {"id": 2, "work_ns": 7, "predecessors": [1]},
+            {"id": 3, "work_ns": 3, "predecessors": [1]}
+        ]
+    });
+    fs::write(case.workspace.join(trace_file), trace.to_string()).unwrap();
+    let analyze = |offline| {
+        let output = assert_ok(
+            case.atto(offline)
+                .args(["profile", "analyze", trace_file])
+                .output()
+                .unwrap(),
+        );
+        return serde_json::from_slice::<Value>(&output.stdout).unwrap();
+    };
+    let first = analyze(archives.is_some());
+    assert_eq!(first["total_work_ns"], 14);
+    assert_eq!(first["critical_path_work_ns"], 11);
+    assert_eq!(first["critical_path"], json!([1, 2]));
+    assert_eq!(analyze(true), first);
+    case.assert_cache(&[Component::Profile]);
+    println!("profile computed the same critical path offline on {TARGET}");
+}
+
 #[test]
 #[ignore = "requires a built-in release catalog and published artifacts or approved local ZIPs"]
 fn qualify_release_toolchain() {
@@ -236,6 +319,9 @@ fn qualify_release_toolchain() {
             Component::Index => qualify_index(root.path(), archives.as_deref()),
             Component::Build => qualify_build(root.path(), package, archives.as_deref()),
             Component::Gen => qualify_gen(root.path(), archives.as_deref()),
+            Component::Env => qualify_env(root.path(), archives.as_deref()),
+            Component::Analyze => qualify_analyzer(root.path(), archives.as_deref()),
+            Component::Profile => qualify_profiler(root.path(), archives.as_deref()),
             _ => {}
         }
     }

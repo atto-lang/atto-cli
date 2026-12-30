@@ -1,4 +1,4 @@
-// Native fixture shared by the index, compiler, and runtime ZIPs.
+// Native fixture shared by the provider ZIPs.
 use std::io::{self, Write};
 use std::{env, fs, path::Path, process};
 
@@ -8,6 +8,15 @@ fn main() {
     let args: Vec<_> = env::args_os().skip(1).collect();
 
     match name {
+        "atto-env" | "ores-analyze" | "atto-profiler" => {
+            println!(
+                "{}",
+                args.iter()
+                    .map(|arg| arg.to_str().unwrap())
+                    .collect::<Vec<_>>()
+                    .join("|")
+            );
+        }
         "atto-index" => {
             assert_eq!(args, ["serve", "--mcp", "--repo", "proof project"]);
             let mut request = String::new();

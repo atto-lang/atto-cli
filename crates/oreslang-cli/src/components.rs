@@ -32,6 +32,9 @@ pub enum Component {
     Debug,
     Format,
     Replay,
+    Env,
+    Analyze,
+    Profile,
     Compiler,
     WasmCompiler,
     Runtime,
@@ -50,6 +53,9 @@ impl Component {
             Self::Debug => "debug",
             Self::Format => "format",
             Self::Replay => "replay",
+            Self::Env => "env",
+            Self::Analyze => "analyze",
+            Self::Profile => "profile",
             Self::Compiler => "compiler",
             Self::WasmCompiler => "wasm-compiler",
             Self::Runtime => "runtime",
@@ -60,6 +66,8 @@ impl Component {
         return match self {
             Self::Compiler | Self::WasmCompiler => String::from("attoc"),
             Self::Runtime => String::from("oreslang-compiler"),
+            Self::Analyze => String::from("ores-analyze"),
+            Self::Profile => String::from("atto-profiler"),
             _ => format!("atto-{}", self.name()),
         };
     }
