@@ -4,10 +4,27 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tempfile::NamedTempFile;
 
+#[path = "gen/schema.rs"]
+mod schema;
+
 enum Template {
+    /// Export one scalar Schema IR record to a JSON Schema and identity envelope.
+    SchemaJson {
+        document: PathBuf,
+    },
+    /// Import a closed scalar JSON Schema into canonical Schema IR (stdout only).
+    SchemaIr {
+        document: PathBuf,
+        identity: PathBuf,
+    },
     Module(Target),
-    Actor { target: Target, serial: bool },
+    Actor {
+        target: Target,
+        serial: bool,
+    },
 }
+
+const KINDS: [&str; 4] = ["module", "actor", "schema-ir", "schema-json"];
 
 struct Target {
     name: String,
@@ -49,7 +66,7 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
         *argv.last_mut().unwrap() = "--help".into();
     }
     if argv.last().is_some_and(|arg| arg == "--help") && argv.len() <= 3 {
-        if argv.len() == 3 && !matches!(argv[1].as_str(), "module" | "actor") {
+        if argv.len() == 3 && !KINDS.contains(&argv[1].as_str()) {
             return Err("unknown generator command".into());
         }
         print!(
@@ -57,11 +74,16 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
             parser.help_table_for_argv("atto-gen", &argv, 0, Some(path))?
         );
         println!("Usage: atto gen module NAME [OPTIONS] | atto gen actor NAME [OPTIONS]");
+        println!(
+            "       atto gen schema-ir DOCUMENT --identity FILE | atto gen schema-json DOCUMENT"
+        );
         return Ok(None);
     }
-    let kind = argv.get(1).ok_or("expected module or actor")?;
-    if !matches!(kind.as_str(), "module" | "actor") {
-        return Err("expected module or actor".into());
+    let kind = argv
+        .get(1)
+        .ok_or("expected module, actor, schema-ir or schema-json")?;
+    if !KINDS.contains(&kind.as_str()) {
+        return Err("expected module, actor, schema-ir or schema-json".into());
     }
     // Keep the strict consumer contract. The native library alone decides
     // option values; this guard rejects its opt-in permissive parsing modes.
@@ -90,19 +112,19 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
             None => (arg.as_str(), None),
         };
         match key {
-            "--dir" | "--dry-run" | "--check" | "--serial" => {
+            "--dir" | "--dry-run" | "--check" | "--serial" | "--identity" => {
                 if !seen.insert(key) {
                     return Err("generator options may occur only once".into());
                 }
             }
             _ => continue,
         }
-        if key == "--dir" {
+        if matches!(key, "--dir" | "--identity") {
             let value = inline.or_else(|| operands.next().map(String::as_str));
             if value.map_or(true, |v| {
                 v.is_empty() || (inline.is_none() && v.starts_with('-'))
             }) {
-                return Err("--dir requires a nonempty directory value".into());
+                return Err(format!("{key} requires a nonempty path value").into());
             }
         } else if inline.is_some() {
             return Err("generator switches do not take explicit values".into());
@@ -115,9 +137,26 @@ fn parse_template() -> Result<Option<Template>, Box<dyn std::error::Error>> {
         return Err(parsed.redacted_diagnostic_summary().into());
     }
     if parsed.command != *kind || parsed.extras.len() != 1 {
-        return Err("expected exactly one generator name".into());
+        return Err("expected exactly one generator name or document".into());
     }
     let values = &parsed.provided_flags;
+    if kind.starts_with("schema-") {
+        // Schema interchange writes only to stdout; scaffold options would be ignored.
+        if ["DIR", "DRY_RUN", "CHECK", "SERIAL"]
+            .iter()
+            .any(|flag| values.contains_key(&format!("ATTO_GEN_{flag}")))
+        {
+            return Err("scaffold options do not apply to schema commands".into());
+        }
+        let document = PathBuf::from(&parsed.extras[0]);
+        let identity = values.get("ATTO_GEN_IDENTITY").map(PathBuf::from);
+        return match (kind.as_str(), identity) {
+            ("schema-ir", Some(identity)) => Ok(Some(Template::SchemaIr { document, identity })),
+            ("schema-ir", None) => Err("schema-ir requires --identity FILE".into()),
+            (_, None) => Ok(Some(Template::SchemaJson { document })),
+            (_, Some(_)) => Err("--identity applies only to schema-ir".into()),
+        };
+    }
     let name = validate_name(&parsed.extras[0])?;
     let dry_run = values.get("ATTO_GEN_DRY_RUN").is_some_and(|v| v == "true");
     let check = values.get("ATTO_GEN_CHECK").is_some_and(|v| v == "true");
@@ -191,6 +230,8 @@ fn main() -> ExitCode {
         }
     };
     let (target, source) = match template {
+        Template::SchemaJson { document } => return schema::run_export(&document),
+        Template::SchemaIr { document, identity } => return schema::run(&document, &identity),
         Template::Module(target) => {
             let name = declaration_name(&target.name);
             let source = format!(

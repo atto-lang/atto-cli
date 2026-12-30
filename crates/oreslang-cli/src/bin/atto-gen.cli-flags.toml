@@ -34,3 +34,15 @@ env = "ATTO_GEN_SERIAL"
 aliases = ["serial"]
 type = "bool"
 help = "Receive one message at a time."
+
+[commands.schema-ir]
+help = "Import a closed scalar JSON Schema into canonical Schema IR (stdout only)."
+
+[commands.schema-ir.flags.identity]
+env = "ATTO_GEN_IDENTITY"
+aliases = ["identity"]
+type = "string"
+help = "File with the stable object and field identities."
+
+[commands.schema-json]
+help = "Export one scalar Schema IR record to a JSON Schema and identity envelope."
