@@ -48,7 +48,7 @@ enum Command {
     Test(TestArgs),
     /// Scaffold AttoLang source files.
     Gen(ExtensionArgs),
-    /// Preview an Atto Theater actor upgrade.
+    /// Change actor code in a running process, or preview an actor upgrade.
     Deploy(DeployArgs),
     /// Collect, inspect, and enforce compiler-native coverage via the coverage extension.
     Coverage(ExtensionArgs),
@@ -109,6 +109,27 @@ enum DeployCommand {
         live: bool,
         input: PathBuf,
     },
+    /// Show each actor cohort's versions and traffic share.
+    #[command(disable_help_flag = true)]
+    Inspect(ExtensionArgs),
+    /// Load a new version into the running process, without traffic.
+    #[command(disable_help_flag = true)]
+    Stage(ExtensionArgs),
+    /// Set the new version's share of the cohort's actors.
+    #[command(disable_help_flag = true)]
+    Traffic(ExtensionArgs),
+    /// Send every actor back to the current version.
+    #[command(disable_help_flag = true)]
+    Rollback(ExtensionArgs),
+    /// Make the new version current.
+    #[command(disable_help_flag = true)]
+    Promote(ExtensionArgs),
+    /// Drop the new version.
+    #[command(disable_help_flag = true)]
+    Abort(ExtensionArgs),
+    /// Show what an earlier operation did.
+    #[command(disable_help_flag = true)]
+    Receipt(ExtensionArgs),
 }
 
 #[derive(Debug, Args)]
@@ -429,7 +450,11 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
         "atto-profiler",
         "local; profiler preview, no CLI target yet",
     ),
-    ("deploy", "atto-topology", "local planning adapter only"),
+    (
+        "deploy",
+        "atto-deploy",
+        "local; plan uses the atto-topology planning adapter",
+    ),
     ("check", "atto", "built-in"),
     ("borrow-check", "atto", "built-in orchestration"),
     ("dependency-check", "atto", "built-in diagnostics"),
@@ -705,7 +730,31 @@ fn set_test_runner(child: &mut std::process::Command) {
 }
 
 fn deploy(args: DeployArgs) -> ExitCode {
-    let DeployCommand::Plan { live, input } = args.command;
+    let (verb, forwarded) = match args.command {
+        DeployCommand::Plan { live, input } => return deploy_plan(live, input),
+        DeployCommand::Inspect(forwarded) => ("inspect", forwarded),
+        DeployCommand::Stage(forwarded) => ("stage", forwarded),
+        DeployCommand::Traffic(forwarded) => ("traffic", forwarded),
+        DeployCommand::Rollback(forwarded) => ("rollback", forwarded),
+        DeployCommand::Promote(forwarded) => ("promote", forwarded),
+        DeployCommand::Abort(forwarded) => ("abort", forwarded),
+        DeployCommand::Receipt(forwarded) => ("receipt", forwarded),
+    };
+    // atto-deploy owns the options and the exit statuses: 3 means the change
+    // may have run, so the status must reach the caller unchanged.
+    let mut arguments = vec![OsString::from(verb)];
+    arguments.extend(forwarded.args);
+    local_extension(
+        arguments,
+        &format!("deploy {verb}"),
+        "deploy",
+        &format!("atto-deploy{}", std::env::consts::EXE_SUFFIX),
+        "ATTO_DEPLOY_CLI",
+        "ATTO_DEPLOY_DISPATCH_ACTIVE",
+    )
+}
+
+fn deploy_plan(live: bool, input: PathBuf) -> ExitCode {
     let action = if live {
         "upgrade-plan-live"
     } else {

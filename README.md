@@ -149,6 +149,31 @@ full compile/test workflow remains pending backend support.
 
 The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`, a sibling binary, or PATH. Both commands support the local web console (`serve`) in their respective installed extensions. No web or SQLite dependencies are linked into guest programs.
 
+### Deploying to a running process
+
+`atto deploy` changes the code of live actors in one running Atto process. The
+process keeps its PID, and no second process is started.
+
+```sh
+export ATTO_DEPLOY_SOCKET=/run/user/1000/quotes/deploy.sock
+atto deploy inspect
+atto deploy stage --cohort quotes --image quotes-v2.so --sha256 "$HEX"
+atto deploy traffic --cohort quotes --percent 10
+atto deploy traffic --cohort quotes --percent 100
+atto deploy promote --cohort quotes
+```
+
+`rollback` sends every actor back to the current version, `abort` drops the new
+one, and `receipt` shows what an earlier operation did. The launcher forwards
+these commands to [atto-deploy](https://github.com/atto-lang/atto-deploy.rs),
+which you install separately: it uses `ATTO_DEPLOY_CLI`, then a sibling binary,
+then `PATH`. Arguments and the exit status pass through unchanged. Exit status 3
+means that no reply came back and the change may have run.
+
+The target must be an LLVM-compiled program whose host opens the
+[deploy control socket](https://github.com/atto-lang/atto-source.llvm/blob/main/docs/ATTO_DEPLOY_CONTROL_V1.md).
+A promoted version does not yet survive a restart of that process.
+
 ### Deployment planning extension
 
 `atto deploy plan INPUT.json` delegates to `atto-topology upgrade-plan` from
@@ -190,7 +215,7 @@ The [CLI specification](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2
 | `atto check` | [atto-check.rs](https://github.com/atto-lang/atto-check.rs); built-in |
 | `atto gen` | [atto-gen.rs](https://github.com/atto-lang/atto-gen.rs); managed/local extension |
 | `atto test` | [atto-test.rs](https://github.com/atto-lang/atto-test.rs); external harness/legacy alias |
-| `atto deploy` | [atto-deploy.rs](https://github.com/atto-lang/atto-deploy.rs); launcher planning |
+| `atto deploy` | [atto-deploy.rs](https://github.com/atto-lang/atto-deploy.rs); `plan` uses atto-topology |
 | `atto index` | [atto-index.rs](https://github.com/atto-lang/atto-index.rs); managed/local extension |
 | `atto coverage` | [atto-coverage.rs](https://github.com/atto-lang/atto-coverage.rs); managed/local extension |
 | `atto debugger` / `atto debug` | [atto-debugger.rs](https://github.com/atto-lang/atto-debugger.rs); capture extension / separate proposed integration |

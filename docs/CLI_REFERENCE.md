@@ -14,7 +14,8 @@ The broader component command/option inventory is being maintained in the [centr
 | borrow-check | atto borrow-check SOURCE [--exporter PROGRAM] [--checker PROGRAM] | Built-in orchestration of experimental compiler CFG exporter and Rust verifier. |
 | test | atto test [COMPONENT-ARGS...] | Delegates to atto-test. |
 | gen | atto gen [COMPONENT-ARGS...] | Delegates to atto-gen. |
-| deploy | atto deploy plan [--live] INPUT.json | Advisory actor-upgrade planning only; does not apply deployments. |
+| deploy | atto deploy inspect\|stage\|traffic\|rollback\|promote\|abort\|receipt [OPTIONS] | Change actor code in one running process, through atto-deploy. |
+| deploy plan | atto deploy plan [--live] INPUT.json | Advisory actor-upgrade planning only; does not apply deployments. |
 | index | atto index [COMPONENT-ARGS...] | Delegates to atto-index. |
 | coverage | atto coverage [COMPONENT-ARGS...] | Delegates to atto-coverage. |
 | debugger | atto debugger [COMPONENT-ARGS...] | Offline capture analysis. |
@@ -111,9 +112,17 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
 
 ### deploy
 
+    atto deploy inspect [--cohort C]
+    atto deploy stage --cohort C --image FILE --sha256 HEX
+    atto deploy traffic --cohort C --percent N
+    atto deploy rollback|promote|abort --cohort C
+    atto deploy receipt --cohort C --operation ID
+
+These commands change the code of live actors in one running process, through its control socket (`--socket PATH` or `ATTO_DEPLOY_SOCKET`). The launcher forwards them unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
+
     atto deploy plan [--live] INPUT.json
 
-The command produces an advisory actor-upgrade plan from a supplied supervisor snapshot. --live asks the topology extension to fetch current supervisor inventory and requires ATTO_CONTROL_URL and ATTO_CONTROL_TOKEN. ATTO_TOPOLOGY_CLI can select a local topology executable. It does not deploy, scale, mutate a supervisor, or authorize a release.
+`plan` produces an advisory actor-upgrade plan from a supplied supervisor snapshot. --live asks the topology extension to fetch current supervisor inventory and requires ATTO_CONTROL_URL and ATTO_CONTROL_TOKEN. ATTO_TOPOLOGY_CLI can select a local topology executable. `plan` does not deploy, scale, mutate a supervisor, or authorize a release.
 
 ### lsp
 
