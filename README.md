@@ -168,7 +168,8 @@ atto deploy promote --cohort quotes
 
 `canary` does the last three steps by itself: it raises the traffic while the new
 version works, then promotes it, or rolls it back. Repeat `--socket` to change
-several processes with one command.
+several processes with one command. `--socket web1:/run/quotes/deploy.sock` reaches
+a process on another machine through `ssh`.
 
 `rollback` sends every actor back to the current version, `abort` drops the new
 one, and `receipt` shows what an earlier operation did. The launcher forwards
