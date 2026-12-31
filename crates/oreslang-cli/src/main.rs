@@ -118,6 +118,9 @@ enum DeployCommand {
     /// Set the new version's share of the cohort's actors.
     #[command(disable_help_flag = true)]
     Traffic(ExtensionArgs),
+    /// Let the process raise the traffic by itself, then promote or roll back.
+    #[command(disable_help_flag = true)]
+    Canary(ExtensionArgs),
     /// Send every actor back to the current version.
     #[command(disable_help_flag = true)]
     Rollback(ExtensionArgs),
@@ -735,6 +738,7 @@ fn deploy(args: DeployArgs) -> ExitCode {
         DeployCommand::Inspect(forwarded) => ("inspect", forwarded),
         DeployCommand::Stage(forwarded) => ("stage", forwarded),
         DeployCommand::Traffic(forwarded) => ("traffic", forwarded),
+        DeployCommand::Canary(forwarded) => ("canary", forwarded),
         DeployCommand::Rollback(forwarded) => ("rollback", forwarded),
         DeployCommand::Promote(forwarded) => ("promote", forwarded),
         DeployCommand::Abort(forwarded) => ("abort", forwarded),
