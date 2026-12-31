@@ -109,6 +109,9 @@ enum DeployCommand {
         live: bool,
         input: PathBuf,
     },
+    /// Compile an actor into an image that a running process can load.
+    #[command(disable_help_flag = true)]
+    Build(ExtensionArgs),
     /// Show each actor cohort's versions and traffic share.
     #[command(disable_help_flag = true)]
     Inspect(ExtensionArgs),
@@ -735,6 +738,7 @@ fn set_test_runner(child: &mut std::process::Command) {
 fn deploy(args: DeployArgs) -> ExitCode {
     let (verb, forwarded) = match args.command {
         DeployCommand::Plan { live, input } => return deploy_plan(live, input),
+        DeployCommand::Build(forwarded) => ("build", forwarded),
         DeployCommand::Inspect(forwarded) => ("inspect", forwarded),
         DeployCommand::Stage(forwarded) => ("stage", forwarded),
         DeployCommand::Traffic(forwarded) => ("traffic", forwarded),

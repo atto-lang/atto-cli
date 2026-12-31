@@ -163,6 +163,9 @@ atto deploy traffic --cohort quotes --percent 100
 atto deploy promote --cohort quotes
 ```
 
+`stage` and `canary` also take `--source quotes.atto` in place of `--image` and
+`--sha256`, and build the version first.
+
 `canary` does the last three steps by itself: it raises the traffic while the new
 version works, then promotes it, or rolls it back. Repeat `--socket` to change
 several processes with one command.
