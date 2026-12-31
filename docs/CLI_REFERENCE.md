@@ -14,7 +14,7 @@ The broader component command/option inventory is being maintained in the [centr
 | borrow-check | atto borrow-check SOURCE [--exporter PROGRAM] [--checker PROGRAM] | Built-in orchestration of experimental compiler CFG exporter and Rust verifier. |
 | test | atto test [COMPONENT-ARGS...] | Delegates to atto-test. |
 | gen | atto gen [COMPONENT-ARGS...] | Delegates to atto-gen. |
-| deploy | atto deploy inspect\|stage\|traffic\|canary\|rollback\|promote\|abort\|receipt [OPTIONS] | Change actor code in running processes, through atto-deploy. |
+| deploy | atto deploy build\|inspect\|stage\|traffic\|canary\|rollback\|promote\|abort\|receipt [OPTIONS] | Change actor code in running processes, through atto-deploy. |
 | deploy plan | atto deploy plan [--live] INPUT.json | Advisory actor-upgrade planning only; does not apply deployments. |
 | index | atto index [COMPONENT-ARGS...] | Delegates to atto-index. |
 | coverage | atto coverage [COMPONENT-ARGS...] | Delegates to atto-coverage. |
@@ -113,6 +113,8 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
 ### deploy
 
     atto deploy inspect [--cohort C]
+    atto deploy build --source FILE [--out DIR]
+    atto deploy stage --cohort C --source FILE
     atto deploy stage --cohort C --image FILE --sha256 HEX
     atto deploy traffic --cohort C --percent N
     atto deploy canary --cohort C --steps 1,10,50,100 --samples N --step-timeout SECS
