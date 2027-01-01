@@ -151,8 +151,8 @@ The same extension discovery is available for `atto index` via `ATTO_INDEX_CLI`,
 
 ### Deploying to a running process
 
-`atto deploy` changes the code of live actors in running Atto processes on this
-machine. They keep their PIDs, and no new process is started.
+`atto deploy` changes the code of live actors in running Atto processes, here or
+on other machines. They keep their PIDs, and no new process is started.
 
 ```sh
 export ATTO_DEPLOY_SOCKET=/run/user/1000/quotes/deploy.sock
@@ -164,12 +164,18 @@ atto deploy promote --cohort quotes
 ```
 
 `stage` and `canary` also take `--source quotes.atto` in place of `--image` and
-`--sha256`, and build the version first.
+`--sha256`, and build the version first. Add `--compiler atto-llvm` or
+`--compiler atto-cranelift` if the program has general actors. Each actor type is
+then a cohort with the name of the type.
 
 `canary` does the last three steps by itself: it raises the traffic while the new
 version works, then promotes it, or rolls it back. Repeat `--socket` to change
 several processes with one command. `--socket web1:/run/quotes/deploy.sock` reaches
 a process on another machine through `ssh`.
+
+With several `--socket` options, `canary` decides once for all processes: one that
+fails takes the version back from all of them. Keep the command running. If it
+stops, every process rolls back by itself when its step runs out of time.
 
 `rollback` sends every actor back to the current version, `abort` drops the new
 one, and `receipt` shows what an earlier operation did. The launcher forwards
@@ -178,8 +184,8 @@ which you install separately: it uses `ATTO_DEPLOY_CLI`, then a sibling binary,
 then `PATH`. Arguments and the exit status pass through unchanged. Exit status 3
 means that no reply came back and the change may have run.
 
-The target must be an LLVM-compiled program whose host opens the
-[deploy control socket](https://github.com/atto-lang/atto-source.llvm/blob/main/docs/ATTO_DEPLOY_CONTROL_V1.md).
+The target must be a native program of the LLVM or Cranelift compiler that opens
+the [deploy control socket](https://github.com/atto-lang/atto-source.llvm/blob/main/docs/ATTO_DEPLOY_CONTROL_V1.md).
 A promoted version survives a restart if the host gives that socket a store.
 
 ### Deployment planning extension
