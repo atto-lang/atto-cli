@@ -1,0 +1,50 @@
+name: Linkage stage witness reference
+on:
+  pull_request:
+    paths:
+      - 'tests/linkage_stage_witness_reference.py'
+      - 'tests/mixed_linkage_witness_reference.py'
+      - 'tests/mixed-linkage-stage-v1.smt2'
+      - 'tests/mixed_snapshot_model.py'
+      - 'tests/two_worker_publication_model.py'
+      - '.github/workflows/linkage-stage-reference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify and execute synthetic stage witnesses
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git log -1 --format='SOURCE_HEAD_TREE %H %T'
+          test "$(git hash-object tests/linkage_stage_witness_reference.py)" = e5cdb60a48d32453b0640e1bff09f6d74f9f7e67
+          test "$(git hash-object tests/mixed_linkage_witness_reference.py)" = 3f7bca0ad71d588446296eff1eadc0ba0298558d
+          test "$(git hash-object tests/mixed-linkage-stage-v1.smt2)" = 78cc126ba138cc5e890ceddb318c4d3ea8d5cb6d
+          python3 tests/linkage_stage_witness_reference.py
+          python3 tests/mixed_linkage_witness_reference.py
+          test "$(git hash-object tests/mixed_snapshot_model.py)" = 4faac6194784b72dfc285e6325e5079f229337eb
+          python3 tests/mixed_snapshot_model.py
+          test "$(git hash-object tests/two_worker_publication_model.py)" = 5416e1b9eb9eee1da776e9eaaca1aeea209f6490
+          python3 tests/two_worker_publication_model.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq z3
+          z3 --version
+          timeout 60 z3 -smt2 tests/mixed-linkage-stage-v1.smt2 > "$RUNNER_TEMP/solver.log" 2> "$RUNNER_TEMP/stderr"
+          test ! -s "$RUNNER_TEMP/stderr"
+          printf '%s\n' static_edge_changes_link unsat embedded_change_invalidates_object unsat shared_import_change_invalidates_link unsat changed_artifact_invalidates_deployment unsat incomplete_witness_rejects_reuse unsat order_or_mode_changes_link unsat shared_body_update_control sat static_artifact_omission_mutant sat closure_omission_mutant sat > "$RUNNER_TEMP/expected"
+          # Older Z3 versions indent result lines. Ignore horizontal whitespace only.
+          sed -E 's/^[[:blank:]]+//;s/[[:blank:]]+$//' "$RUNNER_TEMP/solver.log" > "$RUNNER_TEMP/observed"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/observed"
+          cat "$RUNNER_TEMP/observed"
+          cargo test --locked -p oreslang-cli --test build_recipe_preview --test zed_closure_preview
+          git diff --exit-code HEAD --

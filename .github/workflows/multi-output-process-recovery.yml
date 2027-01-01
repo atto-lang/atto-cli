@@ -1,0 +1,31 @@
+name: Multi-output process recovery (preview)
+on:
+  pull_request:
+    paths:
+      - 'crates/oreslang-cli/tests/build_multi_output_fs_preview.rs'
+      - 'crates/oreslang-cli/tests/build_multi_output_model.rs'
+      - 'crates/oreslang-cli/tests/build_shared_retention_model.rs'
+      - 'crates/oreslang-cli/tests/build_store_preview.rs'
+      - '.github/workflows/multi-output-process-recovery.yml'
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Execute locked preview tests
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git log -1 --format='SOURCE_HEAD_TREE %H %T'
+          test "$(git hash-object crates/oreslang-cli/tests/build_multi_output_fs_preview.rs)" = 969fe792f04ef418aa52fbaaa73d33da8703a0a7
+          test "$(git hash-object crates/oreslang-cli/tests/build_shared_retention_model.rs)" = b5bcf91154d80709829b0c0f55e481e8e660bac6
+          cargo test --locked -p oreslang-cli --test build_multi_output_fs_preview --test build_multi_output_model --test build_shared_retention_model --test build_store_preview -- --nocapture
+          git diff --exit-code HEAD --
