@@ -192,6 +192,10 @@ A promoted version survives a restart if the host gives that socket a store.
 A process that was started with a file of trusted keys takes only signed versions.
 `atto deploy keygen` makes a key, and `stage --sign-with deploy.pem` signs with it.
 
+`atto deploy changed --from old.atto --source new.atto` names the actor types that
+differ between two versions of a program with general actors. It talks to no
+process.
+
 ### Deployment planning extension
 
 `atto deploy plan INPUT.json` delegates to `atto-topology upgrade-plan` from
