@@ -14,7 +14,7 @@ The broader component command/option inventory is being maintained in the [centr
 | borrow-check | atto borrow-check SOURCE [--exporter PROGRAM] [--checker PROGRAM] | Built-in orchestration of experimental compiler CFG exporter and Rust verifier. |
 | test | atto test [COMPONENT-ARGS...] | Delegates to atto-test. |
 | gen | atto gen [COMPONENT-ARGS...] | Delegates to atto-gen. |
-| deploy | atto deploy build\|inspect\|stage\|traffic\|canary\|rollback\|promote\|abort\|receipt [OPTIONS] | Change actor code in running processes, through atto-deploy. |
+| deploy | atto deploy build\|inspect\|stage\|traffic\|canary\|rollback\|promote\|abort\|receipt\|keygen\|sign [OPTIONS] | Change actor code in running processes, through atto-deploy. |
 | deploy plan | atto deploy plan [--live] INPUT.json | Advisory actor-upgrade planning only; does not apply deployments. |
 | index | atto index [COMPONENT-ARGS...] | Delegates to atto-index. |
 | coverage | atto coverage [COMPONENT-ARGS...] | Delegates to atto-coverage. |
@@ -120,8 +120,10 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
     atto deploy canary --cohort C --steps 1,10,50,100 --samples N --step-timeout SECS
     atto deploy rollback|promote|abort --cohort C
     atto deploy receipt --cohort C --operation ID
+    atto deploy keygen --out FILE --name NAME
+    atto deploy sign --key FILE --cohort C --sha256 HEX
 
-These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
+These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. `keygen` and `sign` talk to no process: they make a key and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
 
     atto deploy plan [--live] INPUT.json
 
