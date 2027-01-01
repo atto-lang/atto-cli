@@ -136,6 +136,12 @@ enum DeployCommand {
     /// Show what an earlier operation did.
     #[command(disable_help_flag = true)]
     Receipt(ExtensionArgs),
+    /// Write a new private key that signs images, and print its public key.
+    #[command(disable_help_flag = true)]
+    Keygen(ExtensionArgs),
+    /// Print the signature of an image for one cohort.
+    #[command(disable_help_flag = true)]
+    Sign(ExtensionArgs),
 }
 
 #[derive(Debug, Args)]
@@ -747,6 +753,8 @@ fn deploy(args: DeployArgs) -> ExitCode {
         DeployCommand::Promote(forwarded) => ("promote", forwarded),
         DeployCommand::Abort(forwarded) => ("abort", forwarded),
         DeployCommand::Receipt(forwarded) => ("receipt", forwarded),
+        DeployCommand::Keygen(forwarded) => ("keygen", forwarded),
+        DeployCommand::Sign(forwarded) => ("sign", forwarded),
     };
     // atto-deploy owns the options and the exit statuses: 3 means the change
     // may have run, so the status must reach the caller unchanged.

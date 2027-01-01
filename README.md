@@ -184,9 +184,13 @@ which you install separately: it uses `ATTO_DEPLOY_CLI`, then a sibling binary,
 then `PATH`. Arguments and the exit status pass through unchanged. Exit status 3
 means that no reply came back and the change may have run.
 
-The target must be a native program of the LLVM or Cranelift compiler that opens
-the [deploy control socket](https://github.com/atto-lang/atto-source.llvm/blob/main/docs/ATTO_DEPLOY_CONTROL_V1.md).
+The target must be a running program of the LLVM, Cranelift, .NET or Java compiler
+that opens the [deploy control socket](https://github.com/atto-lang/atto-source.llvm/blob/main/docs/ATTO_DEPLOY_CONTROL_V1.md).
 A promoted version survives a restart if the host gives that socket a store.
+`--source` works for LLVM and Cranelift programs.
+
+A process that was started with a file of trusted keys takes only signed versions.
+`atto deploy keygen` makes a key, and `stage --sign-with deploy.pem` signs with it.
 
 ### Deployment planning extension
 
