@@ -17,7 +17,7 @@ use zip::write::SimpleFileOptions;
 
 const TARGET: &str = env!("ATTO_COMPONENT_TARGET");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PACKAGES: [(Component, &str, Option<Component>); 6] = [
+const PACKAGES: [(Component, &str, Option<Component>); 9] = [
     (
         Component::Index,
         "atto-index",
@@ -30,6 +30,9 @@ const PACKAGES: [(Component, &str, Option<Component>); 6] = [
     ),
     (Component::Run, "atto-run", Some(Component::Runtime)),
     (Component::Gen, "atto-gen", None),
+    (Component::Env, "atto-env", None),
+    (Component::Analyze, "ores-analyze", None),
+    (Component::Profile, "atto-profiler", None),
     (Component::WasmCompiler, "fixture-compiler", None),
     (Component::Runtime, "fixture-runtime", None),
 ];
@@ -416,6 +419,40 @@ fn component_verification_is_read_only(release: &ReleaseFixture) {
     assert_eq!(fs::read(entry).unwrap(), b"modified");
 }
 
+fn extension_providers_have_independent_caches(release: &ReleaseFixture) {
+    let cases = [
+        (Component::Env, ["venv", "list"], "list"),
+        (Component::Analyze, ["analyze", "--help"], "--help"),
+        (Component::Profile, ["profile", "--help"], "--help"),
+    ];
+    for (component, args, expected) in cases {
+        let case = component.name();
+        let invoke = || release.command(case).args(args).output().unwrap();
+        assert_refused(invoke(), "missing from the offline cache");
+        assert!(!release.cache(case).exists());
+        release.install(case, component);
+        fs::remove_file(archive_path(release.root.path(), component)).unwrap();
+        let output = assert_ok(invoke());
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().trim_end(),
+            expected
+        );
+        assert!(output.stderr.is_empty());
+        assert_components(&release.cache(case), &[case]);
+    }
+
+    let invoke_env = |args: &[&str]| {
+        let output = assert_ok(release.command("env").args(args).output().unwrap());
+        return String::from_utf8(output.stdout).unwrap();
+    };
+    assert_eq!(invoke_env(&["env", "list"]).trim_end(), "list");
+    assert_eq!(
+        invoke_env(&["develop", "--command", "absolute path", "--", "", "a b"]).trim_end(),
+        "develop|--command|absolute path|--||a b"
+    );
+    assert_components(&release.cache("env"), &["env"]);
+}
+
 #[test]
 #[ignore = "builds an ordinary launcher with a fixture release catalog"]
 fn managed_toolchain_from_clean_cache() {
@@ -424,4 +461,5 @@ fn managed_toolchain_from_clean_cache() {
     build_and_run_select_their_pinned_backends(&release);
     component_verification_is_read_only(&release);
     gen_scaffolds_with_only_its_package_offline(&release);
+    extension_providers_have_independent_caches(&release);
 }

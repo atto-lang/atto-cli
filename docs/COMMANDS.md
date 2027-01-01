@@ -12,7 +12,9 @@ The public CLI and shipped component executables are Rust programs. Use `atto co
 | atto coverage | atto-coverage | atto-coverage.rs | list-maps, serve, mcp |
 | atto debug | atto-debug | atto-debugger.rs | live debugger interface; component-owned help |
 | atto debugger | atto-debugger | atto-debugger.rs | summarize offline captures |
-| atto format | atto-format | atto-format.rs | formatter; standalone canonical binary must be qualified |
+| atto format / atto fmt | atto-format | atto-format.rs | source formatting and read-only checks |
+| atto analyze | ores-analyze | atto-static-analysis.rs | advisory lint and compiler-fact analysis |
+| atto profile | atto-profiler | atto-profiler.rs | offline trace analysis, web view, Studio descriptor, MCP |
 | atto replay | atto-replay | atto-replay.rs | saved-transcript comparison, not live runtime replay |
 | atto deploy | atto-deploy | atto-deploy.rs | build, inspect, stage, traffic, canary, rollback, promote, abort, receipt; running native processes of the LLVM and Cranelift compilers, here or through ssh |
 | atto deploy plan | atto-topology | atto-deploy-stack.rs | local advisory plan, --live where supported |
@@ -20,13 +22,13 @@ The public CLI and shipped component executables are Rust programs. Use `atto co
 | atto borrow-check | atto | atto-cli | compiler CFG and external verifier orchestration |
 | atto lsp | atto | atto-cli | --stdio |
 | atto doctor | atto | atto-cli; separate atto-doctor.rs probe | compiler configuration; `--inventory`, `--json`, `--require BACKEND` |
-| atto toolchain | atto | atto-cli | list, install, import |
+| atto toolchain | atto | atto-cli | list, install, import, verify |
 | atto commands | atto | atto-cli | read-only route inventory; `--json` |
 | atto help, atto version | atto | atto-cli | built-in |
-| atto env / atto venv | atto-env | atto-venv.rs | local extension, component-owned help |
-| atto develop | atto-env | atto-venv.rs | forwards `develop` to the component |
+| atto env / atto venv | atto-env | atto-venv.rs | environment metadata, locks, and execution through an explicit executable |
+| atto develop | atto-env | atto-venv.rs | shares the `env` component and forwards `develop` |
 
-Planned: managed environment release admission, independent check, deploy and lsp components, and the semantic tooling roadmap in COMPONENT_RELEASES.md. Do not advertise their package routes as installed or operational until admitted.
+Independent packaging for check, deploy and LSP remains planned. See [Component releases](COMPONENT_RELEASES.md) for the semantic tooling roadmap.
 
 ## Installation
 
@@ -41,10 +43,12 @@ Source builds may lack a managed catalog. With a catalog-bearing release:
 ```sh
 atto commands
 atto toolchain list
-atto toolchain install index debug test
+atto toolchain install index debug test env analyze profile
 atto index --help
 atto debug --help
 atto test --help
+atto env --help
+atto profile analyze trace.json
 ```
 
 The first use of a managed command can fetch the exact pinned component automatically; preinstall is optional. The release catalog binds host target, version, approved URL, archive and executable SHA-256, and required backend. A missing managed package is not made available by naming it in the command inventory. Explicit local overrides and unmanaged sibling/PATH lookup are developer compatibility routes, not verified release admission.

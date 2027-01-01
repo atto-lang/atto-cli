@@ -435,8 +435,8 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     ("index", "atto-index", "managed or local"),
     ("debug", "atto-debug", "managed or local"),
     ("debugger", "atto-debugger", "managed or local"),
-    ("env", "atto-env", "local; venv alias"),
-    ("develop", "atto-env", "local; forwards develop"),
+    ("env", "atto-env", "managed or local; venv alias"),
+    ("develop", "atto-env", "managed or local; forwards develop"),
     (
         "test",
         "atto-test",
@@ -449,12 +449,12 @@ const COMMAND_ROUTES: &[(&str, &str, &str)] = &[
     (
         "analyze",
         "ores-analyze",
-        "local; analyzer preview, issue #10",
+        "managed or local; analyzer preview, issue #10",
     ),
     (
         "profile",
         "atto-profiler",
-        "local; profiler preview, no CLI target yet",
+        "managed or local; profiler trace analysis",
     ),
     (
         "deploy",
@@ -788,11 +788,9 @@ fn gen(args: ExtensionArgs) -> ExitCode {
 }
 
 fn environment(args: ExtensionArgs) -> ExitCode {
-    local_extension(
-        args.args,
-        "env",
-        "env",
-        &format!("atto-env{}", std::env::consts::EXE_SUFFIX),
+    extension(
+        args,
+        Component::Env,
         "ATTO_ENV_CLI",
         "ATTO_ENV_DISPATCH_ACTIVE",
     )
@@ -863,8 +861,7 @@ fn local_extension(
     override_env: &str,
     active_env: &str,
 ) -> ExitCode {
-    // Separate executable, not a shell or sourced project script. Keep its
-    // command parser authoritative and preserve stdio (including MCP).
+    // Keep the provider's parser authoritative and preserve its stdio.
     if std::env::var_os(active_env).is_some() {
         eprintln!("atto {command_name}: recursive extension dispatch refused");
         return ExitCode::from(2);
@@ -907,29 +904,19 @@ fn local_extension(
     ExitCode::from(2)
 }
 
-/// Local-only preview route for the static analyzer (issue #10). No managed
-/// component catalog entry yet; the `ores-analyze` binary must be installed
-/// next to the launcher or on PATH, or selected via `ATTO_ANALYZE_CLI`.
 fn analyze(args: ExtensionArgs) -> ExitCode {
-    local_extension(
-        args.args,
-        "analyze",
-        "ores-analyze",
-        &format!("ores-analyze{}", std::env::consts::EXE_SUFFIX),
+    extension(
+        args,
+        Component::Analyze,
         "ATTO_ANALYZE_CLI",
         "ATTO_ANALYZE_DISPATCH_ACTIVE",
     )
 }
 
-/// Local-only preview route for the profiler. No managed component catalog
-/// entry yet; the `atto-profiler` binary must be installed next to the
-/// launcher or on PATH, or selected via `ATTO_PROFILER_CLI`.
 fn profile(args: ExtensionArgs) -> ExitCode {
-    local_extension(
-        args.args,
-        "profile",
-        "atto-profiler",
-        &format!("atto-profiler{}", std::env::consts::EXE_SUFFIX),
+    extension(
+        args,
+        Component::Profile,
         "ATTO_PROFILER_CLI",
         "ATTO_PROFILER_DISPATCH_ACTIVE",
     )

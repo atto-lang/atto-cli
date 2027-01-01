@@ -20,11 +20,11 @@ The broader component command/option inventory is being maintained in the [centr
 | coverage | atto coverage [COMPONENT-ARGS...] | Delegates to atto-coverage. |
 | debugger | atto debugger [COMPONENT-ARGS...] | Offline capture analysis. |
 | debug | atto debug [COMPONENT-ARGS...] | Separate delegated live-debug interface. |
-| env / venv | atto env [ARGS...]; atto venv [ARGS...] | venv is alias for env; delegates to atto-env. |
-| develop | atto develop [ARGS...] | Delegates to atto-env with the develop subcommand. |
+| env / venv | atto env [ARGS...] or atto venv [ARGS...] | Both use the managed or local atto-env provider. |
+| develop | atto develop [ARGS...] | Forwards the develop subcommand to the same env component. |
 | format / fmt | atto format [ARGS...]; atto fmt [ARGS...] | fmt is alias for format; delegates to atto-format. |
-| analyze | atto analyze [ARGS...] | Local-only ores-analyze preview route. |
-| profile | atto profile [ARGS...] | Local-only atto-profiler preview route. |
+| analyze | atto analyze [ARGS...] | Managed or local ores-analyze preview route. |
+| profile | atto profile [ARGS...] | Managed or local atto-profiler offline trace analysis. |
 | replay | atto replay [ARGS...] | Delegates to atto-replay; saved-transcript comparison, not live replay. |
 | lsp | atto lsp --stdio [OPTIONS] | Built-in LSP; stdio required. |
 | doctor | atto doctor [OPTIONS] | Built-in compiler and prerequisite inspection. |
@@ -175,7 +175,7 @@ The launcher forwards component arguments unchanged. Component parser and versio
 - atto debugger: offline capture summarize example. atto debug: separate live debugging interface; full component option inventory is incomplete.
 - atto replay: EXPECTED.tsv OBSERVED.tsv saved transcript comparison; 0 match, 1 divergence, 2 invalid.
 
-analyze and profile are local-only preview routes whose option parsers are component-owned. Use component help where available; do not infer unlisted options.
+The analyzer and profiler own their option parsers. A catalog can pin their binaries independently as `analyze` and `profile`.
 
 ## Proposed commands — not registered in the current launcher
 
