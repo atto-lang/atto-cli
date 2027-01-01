@@ -113,15 +113,15 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
 ### deploy
 
     atto deploy inspect [--cohort C]
-    atto deploy build --source FILE [--out DIR]
-    atto deploy stage --cohort C --source FILE
+    atto deploy build --source FILE [--compiler atto-llvm|atto-cranelift] [--out DIR]
+    atto deploy stage --cohort C --source FILE [--compiler atto-llvm|atto-cranelift]
     atto deploy stage --cohort C --image FILE --sha256 HEX
     atto deploy traffic --cohort C --percent N
     atto deploy canary --cohort C --steps 1,10,50,100 --samples N --step-timeout SECS
     atto deploy rollback|promote|abort --cohort C
     atto deploy receipt --cohort C --operation ID
 
-These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). The launcher forwards them unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
+These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
 
     atto deploy plan [--live] INPUT.json
 
