@@ -192,9 +192,10 @@ A promoted version survives a restart if the host gives that socket a store.
 A process that was started with a file of trusted keys takes only signed versions.
 `atto deploy keygen` makes a key, and `stage --sign-with deploy.pem` signs with it.
 
-`atto deploy changed --from old.atto --source new.atto` names the actor types that
-differ between two versions of a program with general actors. It talks to no
-process.
+`atto deploy changed --service shop --source new.atto` names the actor types in a
+new source that differ from what the running processes use. It changes nothing.
+It works for LLVM and Cranelift programs with general actors. For processes built
+by an older compiler, `--from old.atto` compares two sources instead.
 
 ### Deployment planning extension
 

@@ -136,7 +136,7 @@ enum DeployCommand {
     /// Show what an earlier operation did.
     #[command(disable_help_flag = true)]
     Receipt(ExtensionArgs),
-    /// Print which actor types differ between two versions of a program.
+    /// Print which actor types of a new source differ from what processes run.
     #[command(disable_help_flag = true)]
     Changed(ExtensionArgs),
     /// Write a new private key that signs images, and print its public key.
