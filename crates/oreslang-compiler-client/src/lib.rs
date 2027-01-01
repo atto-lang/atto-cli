@@ -221,6 +221,17 @@ fn standard_diagnostic_pattern() -> &'static Regex {
     })
 }
 
+// attoc emits "path: line:column: E_CODE: message" without a severity.
+fn attoc_diagnostic_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(
+            r"^(?P<path>.+?):\s*(?P<line>\d+):(?P<column>\d+):\s*(?P<code>E_[A-Z0-9_]+):\s*(?P<message>.+)$",
+        )
+        .expect("valid attoc diagnostic regex")
+    })
+}
+
 fn native_diagnostic_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
@@ -257,6 +268,18 @@ pub fn parse_compiler_output(output: &str, default_path: &Path) -> Vec<Diagnosti
                 source: "oreslang".to_owned(),
                 message: captures["message"].trim().to_owned(),
             });
+            continue;
+        }
+
+        if let Some(captures) = attoc_diagnostic_pattern().captures(line) {
+            let mut diagnostic = Diagnostic::error(
+                PathBuf::from(&captures["path"]),
+                captures["line"].parse::<u32>().unwrap_or(1).max(1),
+                captures["column"].parse::<u32>().unwrap_or(1).max(1),
+                captures["message"].trim(),
+            );
+            diagnostic.code = Some(captures["code"].to_owned());
+            diagnostics.push(diagnostic);
             continue;
         }
 
@@ -298,6 +321,21 @@ mod tests {
         assert_eq!(diagnostics[0].range.start.line, 7);
         assert_eq!(diagnostics[0].range.start.column, 13);
         assert_eq!(diagnostics[0].message, "expected expression");
+    }
+
+    #[test]
+    fn preserves_attoc_lifetime_code_and_location() {
+        let diagnostics = parse_compiler_output(
+            r"C:\src\demo.atto: 5:3: E_LIFETIME_CONTEXT: lt! a binds a lifetime",
+            Path::new("demo.atto"),
+        );
+        assert_eq!(diagnostics.len(), 1);
+        let error = &diagnostics[0];
+        assert_eq!(error.path, PathBuf::from(r"C:\src\demo.atto"));
+        assert_eq!(error.range.start.line, 5);
+        assert_eq!(error.range.start.column, 3);
+        assert_eq!(error.code.as_deref(), Some("E_LIFETIME_CONTEXT"));
+        assert_eq!(error.message, "lt! a binds a lifetime");
     }
 
     #[test]
