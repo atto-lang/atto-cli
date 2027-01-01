@@ -136,6 +136,9 @@ enum DeployCommand {
     /// Show what an earlier operation did.
     #[command(disable_help_flag = true)]
     Receipt(ExtensionArgs),
+    /// Print which actor types differ between two versions of a program.
+    #[command(disable_help_flag = true)]
+    Changed(ExtensionArgs),
     /// Write a new private key that signs images, and print its public key.
     #[command(disable_help_flag = true)]
     Keygen(ExtensionArgs),
@@ -753,6 +756,7 @@ fn deploy(args: DeployArgs) -> ExitCode {
         DeployCommand::Promote(forwarded) => ("promote", forwarded),
         DeployCommand::Abort(forwarded) => ("abort", forwarded),
         DeployCommand::Receipt(forwarded) => ("receipt", forwarded),
+        DeployCommand::Changed(forwarded) => ("changed", forwarded),
         DeployCommand::Keygen(forwarded) => ("keygen", forwarded),
         DeployCommand::Sign(forwarded) => ("sign", forwarded),
     };
