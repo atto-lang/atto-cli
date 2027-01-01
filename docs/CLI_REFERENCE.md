@@ -120,11 +120,12 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
     atto deploy canary --cohort C --steps 1,10,50,100 --samples N --step-timeout SECS
     atto deploy rollback|promote|abort --cohort C
     atto deploy receipt --cohort C --operation ID
+    atto deploy changed --service NAME --source NEW.atto
     atto deploy changed --from OLD.atto --source NEW.atto
     atto deploy keygen --out FILE --name NAME
     atto deploy sign --key FILE --cohort C --sha256 HEX
 
-These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. `changed`, `keygen` and `sign` talk to no process: they compare two versions of a program, make a key, and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
+These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. `changed` names the actor types in a new source that differ from what the processes run, or from an older source with `--from`; it changes nothing. `keygen` and `sign` talk to no process: they make a key, and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
 
     atto deploy plan [--live] INPUT.json
 
