@@ -449,6 +449,8 @@ version = "0.1.0"
 dependencies = [
  "oreslang-protocol",
  "regex",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
