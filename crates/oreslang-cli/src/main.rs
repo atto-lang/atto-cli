@@ -102,13 +102,13 @@ struct DeployArgs {
 
 #[derive(Debug, Subcommand)]
 enum DeployCommand {
-    /// Report restart scope and compatibility for an actor upgrade.
-    Plan {
-        /// Fetch current supervisor inventory from the control plane.
-        #[arg(long)]
-        live: bool,
-        input: PathBuf,
-    },
+    /// Say what a new source needs, in order (--from), or report the restart
+    /// scope of an actor upgrade from a supervisor snapshot.
+    #[command(disable_help_flag = true)]
+    Plan(ExtensionArgs),
+    /// Carry out the plan for a new source in running processes.
+    #[command(disable_help_flag = true)]
+    Release(ExtensionArgs),
     /// Compile an actor into an image that a running process can load.
     #[command(disable_help_flag = true)]
     Build(ExtensionArgs),
@@ -145,6 +145,20 @@ enum DeployCommand {
     /// Print the signature of an image for one cohort.
     #[command(disable_help_flag = true)]
     Sign(ExtensionArgs),
+}
+
+/// The form of `deploy plan` that the topology extension answers.
+#[derive(Debug, Parser)]
+#[command(
+    name = "atto deploy plan",
+    about = "Report restart scope and compatibility for an actor upgrade",
+    after_help = "To compare two sources: atto deploy plan --from OLD.atto --source NEW.atto"
+)]
+struct SnapshotPlanArgs {
+    /// Fetch current supervisor inventory from the control plane.
+    #[arg(long)]
+    live: bool,
+    input: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -746,7 +760,9 @@ fn set_test_runner(child: &mut std::process::Command) {
 
 fn deploy(args: DeployArgs) -> ExitCode {
     let (verb, forwarded) = match args.command {
-        DeployCommand::Plan { live, input } => return deploy_plan(live, input),
+        DeployCommand::Plan(forwarded) if compares_sources(&forwarded.args) => ("plan", forwarded),
+        DeployCommand::Plan(forwarded) => return deploy_plan(forwarded.args),
+        DeployCommand::Release(forwarded) => ("release", forwarded),
         DeployCommand::Build(forwarded) => ("build", forwarded),
         DeployCommand::Inspect(forwarded) => ("inspect", forwarded),
         DeployCommand::Stage(forwarded) => ("stage", forwarded),
@@ -774,7 +790,21 @@ fn deploy(args: DeployArgs) -> ExitCode {
     )
 }
 
-fn deploy_plan(live: bool, input: PathBuf) -> ExitCode {
+/// `plan` has two owners. Only atto-deploy's form has options that name a
+/// source; whatever follows `--` is a path, even if it looks like an option.
+fn compares_sources(args: &[OsString]) -> bool {
+    args.iter()
+        .take_while(|argument| *argument != "--")
+        .any(|argument| argument == "--from" || argument == "--source")
+}
+
+fn deploy_plan(args: Vec<OsString>) -> ExitCode {
+    let name = OsString::from("atto deploy plan");
+    let SnapshotPlanArgs { live, input } =
+        match SnapshotPlanArgs::try_parse_from(std::iter::once(name).chain(args)) {
+            Ok(parsed) => parsed,
+            Err(error) => error.exit(),
+        };
     let action = if live {
         "upgrade-plan-live"
     } else {

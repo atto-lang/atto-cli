@@ -197,9 +197,14 @@ new source that differ from what the running processes use. It changes nothing.
 It works for LLVM and Cranelift programs with general actors. For processes built
 by an older compiler, `--from old.atto` compares two sources instead.
 
+`atto deploy plan --from old.atto --source new.atto --compiler atto-cranelift` says
+in which order the changed types can switch, so that no actor gets a message it does
+not know. `atto deploy release --service shop` with the same options carries that
+order out in the running processes. Both need `atto-cranelift` for now.
+
 ### Deployment planning extension
 
-`atto deploy plan INPUT.json` delegates to `atto-topology upgrade-plan` from
+Without `--from` or `--source`, `atto deploy plan INPUT.json` delegates to `atto-topology upgrade-plan` from
 [Atto Deploy Stack](https://github.com/atto-lang/atto-deploy-stack.rs/pull/38).
 Install a build with that planner, or set `ATTO_TOPOLOGY_CLI` to its executable.
 It emits advisory JSON from a supplied supervisor snapshot, including the
