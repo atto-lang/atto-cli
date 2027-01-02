@@ -164,9 +164,9 @@ atto deploy promote --cohort quotes
 ```
 
 `stage` and `canary` also take `--source quotes.atto` in place of `--image` and
-`--sha256`, and build the version first. Add `--compiler atto-llvm` or
-`--compiler atto-cranelift` if the program has general actors. Each actor type is
-then a cohort with the name of the type.
+`--sha256`, and build the version first. If the program has general actors, add
+`--compiler` with `atto-llvm`, `atto-cranelift`, `atto-java` or `atto-net`. Each
+actor type is then a cohort with the name of the type.
 
 `canary` does the last three steps by itself: it raises the traffic while the new
 version works, then promotes it, or rolls it back. Repeat `--socket` to change
@@ -187,20 +187,21 @@ means that no reply came back and the change may have run.
 The target must be a running program of the LLVM, Cranelift, .NET or Java compiler
 that opens the [deploy control socket](https://github.com/atto-lang/atto-source.llvm/blob/main/docs/ATTO_DEPLOY_CONTROL_V1.md).
 A promoted version survives a restart if the host gives that socket a store.
-`--source` works for LLVM and Cranelift programs.
+`--source` works for all four. For Java it takes ordinary actors, not HTTP actors.
 
 A process that was started with a file of trusted keys takes only signed versions.
 `atto deploy keygen` makes a key, and `stage --sign-with deploy.pem` signs with it.
 
 `atto deploy changed --service shop --source new.atto` names the actor types in a
 new source that differ from what the running processes use. It changes nothing.
-It works for LLVM and Cranelift programs with general actors. For processes built
+It works for programs with general actors. For processes built
 by an older compiler, `--from old.atto` compares two sources instead.
 
 `atto deploy plan --from old.atto --source new.atto --compiler atto-cranelift` says
 in which order the changed types can switch, so that no actor gets a message it does
 not know. `atto deploy release --service shop` with the same options carries that
-order out in the running processes. Both need `atto-cranelift` for now.
+order out in the running processes. Both work with all four
+compilers.
 
 ### Deployment planning extension
 
