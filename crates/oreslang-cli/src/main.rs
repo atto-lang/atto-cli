@@ -102,13 +102,12 @@ struct DeployArgs {
 
 #[derive(Debug, Subcommand)]
 enum DeployCommand {
-    /// Report restart scope and compatibility for an actor upgrade.
-    Plan {
-        /// Fetch current supervisor inventory from the control plane.
-        #[arg(long)]
-        live: bool,
-        input: PathBuf,
-    },
+    /// Print the order in which the actor types of a new source can switch, or
+    /// report the restart scope of an upgrade from a supervisor snapshot.
+    Plan(DeployPlanArgs),
+    /// Carry out the plan for a new source in running processes.
+    #[command(disable_help_flag = true)]
+    Release(ExtensionArgs),
     /// Compile an actor into an image that a running process can load.
     #[command(disable_help_flag = true)]
     Build(ExtensionArgs),
@@ -145,6 +144,28 @@ enum DeployCommand {
     /// Print the signature of an image for one cohort.
     #[command(disable_help_flag = true)]
     Sign(ExtensionArgs),
+}
+
+/// `plan` has two owners: atto-deploy compares two sources, and atto-topology
+/// reads a supervisor snapshot.
+#[derive(Debug, Args)]
+struct DeployPlanArgs {
+    /// The source that processes run now.
+    #[arg(long, value_name = "OLD.atto", allow_hyphen_values = true)]
+    from: Option<OsString>,
+    /// The new source.
+    #[arg(long, value_name = "NEW.atto", allow_hyphen_values = true)]
+    source: Option<OsString>,
+    /// The compiler that reads both sources.
+    #[arg(long, value_name = "COMPILER", allow_hyphen_values = true)]
+    compiler: Option<OsString>,
+    /// Fetch current supervisor inventory from the control plane.
+    #[arg(long, requires = "input")]
+    live: bool,
+    /// A supervisor snapshot, instead of two sources.
+    #[arg(value_name = "INPUT.json", required_unless_present_any = ["from", "source"],
+          conflicts_with_all = ["from", "source", "compiler"])]
+    input: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -746,7 +767,26 @@ fn set_test_runner(child: &mut std::process::Command) {
 
 fn deploy(args: DeployArgs) -> ExitCode {
     let (verb, forwarded) = match args.command {
-        DeployCommand::Plan { live, input } => return deploy_plan(live, input),
+        DeployCommand::Plan(plan) => match plan.input {
+            Some(input) => return deploy_plan(plan.live, input),
+            None => {
+                let options = [
+                    ("--from", plan.from),
+                    ("--source", plan.source),
+                    ("--compiler", plan.compiler),
+                ];
+                let given = options
+                    .into_iter()
+                    .filter_map(|(name, value)| Some([name.into(), value?]));
+                (
+                    "plan",
+                    ExtensionArgs {
+                        args: given.flatten().collect(),
+                    },
+                )
+            }
+        },
+        DeployCommand::Release(forwarded) => ("release", forwarded),
         DeployCommand::Build(forwarded) => ("build", forwarded),
         DeployCommand::Inspect(forwarded) => ("inspect", forwarded),
         DeployCommand::Stage(forwarded) => ("stage", forwarded),
