@@ -14,7 +14,7 @@ The broader component command/option inventory is being maintained in the [centr
 | borrow-check | atto borrow-check SOURCE [--exporter PROGRAM] [--checker PROGRAM] | Built-in orchestration of experimental compiler CFG exporter and Rust verifier. |
 | test | atto test [COMPONENT-ARGS...] | Delegates to atto-test. |
 | gen | atto gen [COMPONENT-ARGS...] | Delegates to atto-gen. |
-| deploy | atto deploy build\|inspect\|stage\|traffic\|canary\|rollback\|promote\|abort\|receipt\|changed\|plan\|release\|keygen\|sign [OPTIONS] | Change actor code in running processes, through atto-deploy. |
+| deploy | atto deploy build\|inspect\|stage\|traffic\|canary\|rollback\|promote\|abort\|receipt\|changed\|plan\|release\|compare\|keygen\|sign [OPTIONS] | Change actor code in running processes, through atto-deploy. |
 | deploy plan | atto deploy plan [--live] INPUT.json | Advisory actor-upgrade planning only; does not apply deployments. |
 | index | atto index [COMPONENT-ARGS...] | Delegates to atto-index. |
 | coverage | atto coverage [COMPONENT-ARGS...] | Delegates to atto-coverage. |
@@ -124,10 +124,11 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
     atto deploy changed --from OLD.atto --source NEW.atto
     atto deploy plan --from OLD.atto --source NEW.atto --compiler atto-cranelift
     atto deploy release --service NAME --from OLD.atto --source NEW.atto --compiler atto-cranelift
+    atto deploy compare --cohort C --samples N [--every K] [--wait SECS] [--source FILE --compiler atto-cranelift]
     atto deploy keygen --out FILE --name NAME
     atto deploy sign --key FILE --cohort C --sha256 HEX
 
-These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. `changed` names the actor types in a new source that differ from what the processes run, or from an older source with `--from`; it changes nothing. `plan --from` prints the order in which changed types can switch, from two sources and without talking to a process; `release` takes those steps in the running processes. `keygen` and `sign` talk to no process: they make a key, and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
+These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. `changed` names the actor types in a new source that differ from what the processes run, or from an older source with `--from`; it changes nothing. `plan --from` prints the order in which changed types can switch, from two sources and without talking to a process; `release` takes those steps in the running processes. `compare` handles some live messages a second time with the new version, in a hidden copy of the actor, and counts what differs; no actor changes its version. `keygen` and `sign` talk to no process: they make a key, and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
 
     atto deploy plan [--live] INPUT.json
 
