@@ -147,11 +147,7 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                     Some("$/cancelRequest") => {}
                     Some("textDocument/codeAction") => {
                         if let Some(id) = id {
-                            write_response(
-                                &mut writer,
-                                id,
-                                lifetime_actions(&message, &documents),
-                            )?;
+                            write_response(&mut writer, id, quick_fixes(&message, &documents))?;
                         }
                     }
                     Some("textDocument/didOpen") => {
@@ -355,9 +351,45 @@ fn parse_did_save(message: &Value) -> Option<(String, Option<String>)> {
     Some((uri, text))
 }
 
-// Only remove an entire, standalone invalid assertion. The compiler must
-// infer a returned loan or the author must name its origin in the signature.
-fn lifetime_actions(message: &Value, documents: &HashMap<String, Document>) -> Value {
+// Only offer a compiler-directed edit for a simple, complete type-first formal.
+// Avoid guessing a type boundary in a nested generic or editing a call operand.
+fn ownership_edit(line: &str, column: u64) -> Option<(usize, String)> {
+    let mut offset = 0;
+    let (at, _) = line.char_indices().find(|(_, c)| {
+        let found = offset == column;
+        offset += c.len_utf16() as u64;
+        found
+    })?;
+    let before = line[..at].trim_end();
+    if !before.ends_with(['(', ',', '|']) || before.contains("//") {
+        return None;
+    }
+    let tail = &line[at..];
+    let end = tail.find([',', ')', '|'])?;
+    let parts: Vec<_> = tail[..end].split_whitespace().collect();
+    let (verb, ty, name) = match parts.as_slice() {
+        ["borrow!", "mut", ty, name] => ("borrow! mut", ty, name),
+        [verb, ty, name] if *ty != "mut" => (*verb, ty, name),
+        _ => return None,
+    };
+    if ![ty, name].iter().all(|text| {
+        let mut chars = text.chars();
+        chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+            && chars.all(|c| c.is_alphanumeric() || c == '_')
+    }) {
+        return None;
+    }
+    let replacement = match verb {
+        "borrow!" | "copy!" | "copy!!" => format!("{ty} {name}"),
+        "borrow! mut" => format!("mut {ty} {name}"),
+        "take!" | "move!" => format!("rebind {ty} {name}"),
+        "share!" => format!("Shared<{ty}> {name}"),
+        _ => return None,
+    };
+    Some((line[..at + end].encode_utf16().count(), replacement))
+}
+
+fn quick_fixes(message: &Value, documents: &HashMap<String, Document>) -> Value {
     let Some(uri) = text_document_uri(message) else {
         return json!([]);
     };
@@ -379,7 +411,7 @@ fn lifetime_actions(message: &Value, documents: &HashMap<String, Document>) -> V
         .into_iter()
         .flatten()
     {
-        if diagnostic["code"] != "E_LIFETIME_CONTEXT" || diagnostic["source"] != "oreslang" {
+        if diagnostic["source"] != "oreslang" {
             continue;
         }
         let start = &diagnostic["range"]["start"];
@@ -389,6 +421,24 @@ fn lifetime_actions(message: &Value, documents: &HashMap<String, Document>) -> V
         let Some(line) = doc.text.lines().nth(row as usize) else {
             continue;
         };
+        if diagnostic["code"] == "E_SIGNATURE" {
+            if let Some((end, text)) = start["character"]
+                .as_u64()
+                .and_then(|col| ownership_edit(line, col))
+            {
+                actions.push(json!({
+                    "title":format!("Declare {text} and keep ownership operations at calls"),
+                    "kind":"quickfix", "diagnostics":[diagnostic],
+                    "edit":{"changes":{(uri.clone()):[{
+                        "range":{"start":start,"end":{"line":row,"character":end}},"newText":text
+                    }]}}
+                }));
+            }
+            continue;
+        }
+        if diagnostic["code"] != "E_LIFETIME_CONTEXT" {
+            continue;
+        }
         let statement = line.trim_start_matches([' ', '\t']);
         if start["character"].as_u64() != Some((line.len() - statement.len()) as u64) {
             continue;
@@ -680,6 +730,28 @@ mod tests {
         assert_eq!(version, Some(3));
     }
     #[test]
+    fn signature_fixes_preserve_calls_and_utf16_positions() {
+        let prefix = "fnc 𝒇(";
+        for (formal, fixed) in [
+            ("borrow! T x", "T x"),
+            ("borrow! mut T x", "mut T x"),
+            ("take! T x", "rebind T x"),
+            ("copy! T x", "T x"),
+            ("share! T x", "Shared<T> x"),
+        ] {
+            let line = format!("{prefix}{formal})");
+            assert_eq!(
+                ownership_edit(&line, 7),
+                Some((line.encode_utf16().count() - 1, fixed.into()))
+            );
+            assert!(ownership_edit(&line, 6).is_none());
+        }
+        assert!(ownership_edit("use(take! x)", 4).is_none());
+        assert!(ownership_edit("use(borrow! mut x)", 4).is_none());
+        assert!(ownership_edit("fnc f(share! Map<T,U> x)", 6).is_none());
+    }
+
+    #[test]
     fn lifetime_fix_requires_a_current_standalone_assertion() {
         let uri = "file:///demo.atto";
         let mut request = json!({"params":{"textDocument":{"uri":uri},"context":{"diagnostics":[{
@@ -693,7 +765,7 @@ mod tests {
                 dirty,
                 generation: 1,
             };
-            lifetime_actions(msg, &HashMap::from([(uri.to_owned(), doc)]))
+            quick_fixes(msg, &HashMap::from([(uri.to_owned(), doc)]))
         };
         for line in [
             "lt!(line, result);",
