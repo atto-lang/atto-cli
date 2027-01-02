@@ -111,7 +111,7 @@ fn forwards_every_live_command_with_its_arguments_and_exit_status() {
     };
     for verb in [
         "build", "inspect", "stage", "traffic", "canary", "rollback", "promote", "abort",
-        "receipt", "changed", "release", "keygen", "sign",
+        "receipt", "changed", "release", "compare", "keygen", "sign",
     ] {
         for tail in [
             &[][..],

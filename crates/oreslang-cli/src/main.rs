@@ -138,6 +138,9 @@ enum DeployCommand {
     /// Print which actor types of a new source differ from what processes run.
     #[command(disable_help_flag = true)]
     Changed(ExtensionArgs),
+    /// Run a new version on copies of live messages, and count what differs.
+    #[command(disable_help_flag = true)]
+    Compare(ExtensionArgs),
     /// Write a new private key that signs images, and print its public key.
     #[command(disable_help_flag = true)]
     Keygen(ExtensionArgs),
@@ -797,6 +800,7 @@ fn deploy(args: DeployArgs) -> ExitCode {
         DeployCommand::Abort(forwarded) => ("abort", forwarded),
         DeployCommand::Receipt(forwarded) => ("receipt", forwarded),
         DeployCommand::Changed(forwarded) => ("changed", forwarded),
+        DeployCommand::Compare(forwarded) => ("compare", forwarded),
         DeployCommand::Keygen(forwarded) => ("keygen", forwarded),
         DeployCommand::Sign(forwarded) => ("sign", forwarded),
     };

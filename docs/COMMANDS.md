@@ -14,7 +14,7 @@ The public CLI and shipped component executables are Rust programs. Use `atto co
 | atto debugger | atto-debugger | atto-debugger.rs | summarize offline captures |
 | atto format | atto-format | atto-format.rs | formatter; standalone canonical binary must be qualified |
 | atto replay | atto-replay | atto-replay.rs | saved-transcript comparison, not live runtime replay |
-| atto deploy | atto-deploy | atto-deploy.rs | build, inspect, stage, traffic, canary, rollback, promote, abort, receipt, changed, plan --from, release, keygen, sign; running processes of the LLVM, Cranelift, .NET and Java compilers, here or through ssh |
+| atto deploy | atto-deploy | atto-deploy.rs | build, inspect, stage, traffic, canary, rollback, promote, abort, receipt, changed, plan --from, release, compare, keygen, sign; running processes of the LLVM, Cranelift, .NET and Java compilers, here or through ssh |
 | atto deploy plan INPUT.json | atto-topology | atto-deploy-stack.rs | local advisory plan, --live where supported |
 | atto check | atto | atto-cli; atto-check.rs extraction planned | compiler check |
 | atto borrow-check | atto | atto-cli | compiler CFG and external verifier orchestration |
