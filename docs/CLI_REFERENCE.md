@@ -113,8 +113,8 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
 ### deploy
 
     atto deploy inspect [--cohort C]
-    atto deploy build --source FILE [--compiler atto-llvm|atto-cranelift] [--out DIR]
-    atto deploy stage --cohort C --source FILE [--compiler atto-llvm|atto-cranelift]
+    atto deploy build --source FILE [--compiler COMPILER] [--out DIR]
+    atto deploy stage --cohort C --source FILE [--compiler COMPILER]
     atto deploy stage --cohort C --image FILE --sha256 HEX
     atto deploy traffic --cohort C --percent N
     atto deploy canary --cohort C --steps 1,10,50,100 --samples N --step-timeout SECS
@@ -122,13 +122,13 @@ Defaults are atto-loan-cfg-export and atto-cfg-ssa-check. The command runs the c
     atto deploy receipt --cohort C --operation ID
     atto deploy changed --service NAME --source NEW.atto
     atto deploy changed --from OLD.atto --source NEW.atto
-    atto deploy plan --from OLD.atto --source NEW.atto --compiler atto-cranelift
-    atto deploy release --service NAME --from OLD.atto --source NEW.atto --compiler atto-cranelift
+    atto deploy plan --from OLD.atto --source NEW.atto --compiler COMPILER
+    atto deploy release --service NAME --from OLD.atto --source NEW.atto --compiler COMPILER
     atto deploy compare --cohort C --samples N [--every K] [--wait SECS] [--source FILE --compiler atto-cranelift]
     atto deploy keygen --out FILE --name NAME
     atto deploy sign --key FILE --cohort C --sha256 HEX
 
-These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `canary` with several sockets decides once for all of them. `changed` names the actor types in a new source that differ from what the processes run, or from an older source with `--from`; it changes nothing. `plan --from` prints the order in which changed types can switch, from two sources and without talking to a process; `release` takes those steps in the running processes. `compare` handles some live messages a second time with the new version, in a hidden copy of the actor, and counts what differs; no actor changes its version. `keygen` and `sign` talk to no process: they make a key, and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
+These commands change the code of live actors in running processes, through their control sockets (`--socket PATH`, or `--socket HOST:/PATH` through `ssh`, repeated for several, or `ATTO_DEPLOY_SOCKET`). `COMPILER` is `atto-llvm`, `atto-cranelift`, `atto-java` or `atto-net`, the one that built the program. `canary` with several sockets decides once for all of them. `changed` names the actor types in a new source that differ from what the processes run, or from an older source with `--from`; it changes nothing. `plan --from` prints the order in which changed types can switch, from two sources and without talking to a process; `release` takes those steps in the running processes. `compare` handles some live messages a second time with the new version, in a hidden copy of the actor, and counts what differs; no actor changes its version. `keygen` and `sign` talk to no process: they make a key, and sign an image for processes that take only signed ones. The launcher forwards these commands unchanged to the separately installed `atto-deploy`; `ATTO_DEPLOY_CLI` selects another executable. Exit status: 0 done, 1 refused, 2 nothing changed, 3 unknown because no reply came back, 4 only some of several processes changed. See the [atto-deploy reference](https://github.com/atto-lang/atto-deploy.rs/blob/main/docs/CLI_REFERENCE.md).
 
     atto deploy plan [--live] INPUT.json
 
