@@ -1,3 +1,4 @@
+mod actor_completion;
 mod framing;
 mod watcher;
 
@@ -113,6 +114,7 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                                     "capabilities": {
                                         "positionEncoding": "utf-16",
                                         "codeActionProvider": true,
+                                        "completionProvider": { "triggerCharacters": [".", "{"] },
                                         "textDocumentSync": {
                                             "openClose": true,
                                             "change": 1,
@@ -145,6 +147,12 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                         break;
                     }
                     Some("$/cancelRequest") => {}
+                    Some("textDocument/completion") => {
+                        if let Some(id) = id {
+                            let items = actor_completion::items(&message, &documents);
+                            write_response(&mut writer, id, json!(items))?;
+                        }
+                    }
                     Some("textDocument/codeAction") => {
                         if let Some(id) = id {
                             write_response(
