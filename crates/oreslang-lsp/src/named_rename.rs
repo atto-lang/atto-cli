@@ -3,11 +3,11 @@
 //! argument. Unsupported scopes decline the edit instead of guessing.
 use serde_json::{json, Value};
 
-struct Token<'a> {
-    text: &'a str,
-    line: usize,
-    start: usize,
-    end: usize,
+pub(super) struct Token<'a> {
+    pub(super) text: &'a str,
+    pub(super) line: usize,
+    pub(super) start: usize,
+    pub(super) end: usize,
 }
 
 impl Token<'_> {
@@ -17,7 +17,7 @@ impl Token<'_> {
     }
 }
 
-fn lex(source: &str) -> Option<Vec<Token<'_>>> {
+pub(super) fn lex(source: &str) -> Option<Vec<Token<'_>>> {
     let mut out = Vec::new();
     let mut block = 0usize;
     for (line_num, line) in source.lines().enumerate() {
