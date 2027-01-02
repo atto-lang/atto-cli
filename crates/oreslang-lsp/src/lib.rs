@@ -1,4 +1,6 @@
 mod framing;
+mod named_calls;
+mod named_rename;
 mod watcher;
 
 use framing::{read_message, write_message};
@@ -113,6 +115,10 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                                     "capabilities": {
                                         "positionEncoding": "utf-16",
                                         "codeActionProvider": true,
+                                        "hoverProvider": true,
+                                        "renameProvider": {"prepareProvider":true},
+                                        "completionProvider": {"triggerCharacters": [":", " "]},
+                                        "signatureHelpProvider": {"triggerCharacters": [" ", ":", "="]},
                                         "textDocumentSync": {
                                             "openClose": true,
                                             "change": 1,
@@ -145,13 +151,46 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                         break;
                     }
                     Some("$/cancelRequest") => {}
+                    Some(kind @ ("textDocument/prepareRename" | "textDocument/rename")) => {
+                        if let Some(id) = id {
+                            let result = text_document_uri(&message)
+                                .and_then(|uri| documents.get(&uri))
+                                .and_then(|doc| {
+                                    named_rename::request(
+                                        &doc.text,
+                                        &message,
+                                        kind == "textDocument/prepareRename",
+                                    )
+                                })
+                                .unwrap_or(Value::Null);
+                            write_response(&mut writer, id, result)?;
+                        }
+                    }
+                    Some(
+                        kind @ ("textDocument/completion"
+                        | "textDocument/signatureHelp"
+                        | "textDocument/hover"),
+                    ) => {
+                        if let Some(id) = id {
+                            let result = text_document_uri(&message)
+                                .and_then(|uri| documents.get(&uri))
+                                .and_then(|doc| named_calls::suggest(&doc.text, &message, kind))
+                                .unwrap_or(Value::Null);
+                            write_response(&mut writer, id, result)?;
+                        }
+                    }
                     Some("textDocument/codeAction") => {
                         if let Some(id) = id {
-                            write_response(
-                                &mut writer,
-                                id,
-                                lifetime_actions(&message, &documents),
-                            )?;
+                            let mut actions = lifetime_actions(&message, &documents);
+                            if let Some(edit) = text_document_uri(&message).and_then(|uri| {
+                                let doc = documents.get(&uri)?;
+                                named_calls::rewrite(&doc.text, &uri, &message)
+                            }) {
+                                if let Some(items) = actions.as_array_mut() {
+                                    items.push(edit);
+                                }
+                            }
+                            write_response(&mut writer, id, actions)?;
                         }
                     }
                     Some("textDocument/didOpen") => {
