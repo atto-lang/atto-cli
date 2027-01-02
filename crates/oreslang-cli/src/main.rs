@@ -102,10 +102,9 @@ struct DeployArgs {
 
 #[derive(Debug, Subcommand)]
 enum DeployCommand {
-    /// Say what a new source needs, in order (--from), or report the restart
-    /// scope of an actor upgrade from a supervisor snapshot.
-    #[command(disable_help_flag = true)]
-    Plan(ExtensionArgs),
+    /// Print the order in which the actor types of a new source can switch, or
+    /// report the restart scope of an upgrade from a supervisor snapshot.
+    Plan(DeployPlanArgs),
     /// Carry out the plan for a new source in running processes.
     #[command(disable_help_flag = true)]
     Release(ExtensionArgs),
@@ -147,18 +146,26 @@ enum DeployCommand {
     Sign(ExtensionArgs),
 }
 
-/// The form of `deploy plan` that the topology extension answers.
-#[derive(Debug, Parser)]
-#[command(
-    name = "atto deploy plan",
-    about = "Report restart scope and compatibility for an actor upgrade",
-    after_help = "To compare two sources: atto deploy plan --from OLD.atto --source NEW.atto"
-)]
-struct SnapshotPlanArgs {
+/// `plan` has two owners: atto-deploy compares two sources, and atto-topology
+/// reads a supervisor snapshot.
+#[derive(Debug, Args)]
+struct DeployPlanArgs {
+    /// The source that processes run now.
+    #[arg(long, value_name = "OLD.atto", allow_hyphen_values = true)]
+    from: Option<OsString>,
+    /// The new source.
+    #[arg(long, value_name = "NEW.atto", allow_hyphen_values = true)]
+    source: Option<OsString>,
+    /// The compiler that reads both sources.
+    #[arg(long, value_name = "COMPILER", allow_hyphen_values = true)]
+    compiler: Option<OsString>,
     /// Fetch current supervisor inventory from the control plane.
-    #[arg(long)]
+    #[arg(long, requires = "input")]
     live: bool,
-    input: PathBuf,
+    /// A supervisor snapshot, instead of two sources.
+    #[arg(value_name = "INPUT.json", required_unless_present_any = ["from", "source"],
+          conflicts_with_all = ["from", "source", "compiler"])]
+    input: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -760,8 +767,25 @@ fn set_test_runner(child: &mut std::process::Command) {
 
 fn deploy(args: DeployArgs) -> ExitCode {
     let (verb, forwarded) = match args.command {
-        DeployCommand::Plan(forwarded) if compares_sources(&forwarded.args) => ("plan", forwarded),
-        DeployCommand::Plan(forwarded) => return deploy_plan(forwarded.args),
+        DeployCommand::Plan(plan) => match plan.input {
+            Some(input) => return deploy_plan(plan.live, input),
+            None => {
+                let options = [
+                    ("--from", plan.from),
+                    ("--source", plan.source),
+                    ("--compiler", plan.compiler),
+                ];
+                let given = options
+                    .into_iter()
+                    .filter_map(|(name, value)| Some([name.into(), value?]));
+                (
+                    "plan",
+                    ExtensionArgs {
+                        args: given.flatten().collect(),
+                    },
+                )
+            }
+        },
         DeployCommand::Release(forwarded) => ("release", forwarded),
         DeployCommand::Build(forwarded) => ("build", forwarded),
         DeployCommand::Inspect(forwarded) => ("inspect", forwarded),
@@ -790,21 +814,7 @@ fn deploy(args: DeployArgs) -> ExitCode {
     )
 }
 
-/// `plan` has two owners. Only atto-deploy's form has options that name a
-/// source; whatever follows `--` is a path, even if it looks like an option.
-fn compares_sources(args: &[OsString]) -> bool {
-    args.iter()
-        .take_while(|argument| *argument != "--")
-        .any(|argument| argument == "--from" || argument == "--source")
-}
-
-fn deploy_plan(args: Vec<OsString>) -> ExitCode {
-    let name = OsString::from("atto deploy plan");
-    let SnapshotPlanArgs { live, input } =
-        match SnapshotPlanArgs::try_parse_from(std::iter::once(name).chain(args)) {
-            Ok(parsed) => parsed,
-            Err(error) => error.exit(),
-        };
+fn deploy_plan(live: bool, input: PathBuf) -> ExitCode {
     let action = if live {
         "upgrade-plan-live"
     } else {

@@ -48,7 +48,12 @@ fn delegates_only_the_read_only_plan_with_the_exact_path_and_result() {
     assert_eq!(path.status.code(), Some(7));
     assert_eq!(path.stdout, b"upgrade-plan\n--from\n");
 
-    for wrong in [&["deploy", "plan"][..], &["deploy", "plan", "a", "b"][..]] {
+    for wrong in [
+        &["deploy", "plan"][..],
+        &["deploy", "plan", "a", "b"][..],
+        &["deploy", "plan", "--from", "a", "b.json"][..],
+        &["deploy", "plan", "--live", "--from", "a"][..],
+    ] {
         let output = invoke(wrong);
         assert_eq!(output.status.code(), Some(2), "{wrong:?}");
         assert!(output.stdout.is_empty());
@@ -57,7 +62,7 @@ fn delegates_only_the_read_only_plan_with_the_exact_path_and_result() {
     assert_eq!(help.status.code(), Some(0));
     let help = String::from_utf8(help.stdout).unwrap();
     assert!(
-        help.contains("--live") && help.contains("--from OLD.atto"),
+        help.contains("--live") && help.contains("--from <OLD.atto>"),
         "{help}"
     );
 
