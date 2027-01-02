@@ -1,5 +1,6 @@
 mod framing;
 mod named_calls;
+mod named_rename;
 mod watcher;
 
 use framing::{read_message, write_message};
@@ -114,6 +115,7 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                                     "capabilities": {
                                         "positionEncoding": "utf-16",
                                         "codeActionProvider": true,
+                                        "renameProvider": {"prepareProvider":true},
                                         "completionProvider": {"triggerCharacters": [":", " "]},
                                         "signatureHelpProvider": {"triggerCharacters": [" ", ":", "="]},
                                         "textDocumentSync": {
@@ -148,6 +150,17 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                         break;
                     }
                     Some("$/cancelRequest") => {}
+                    Some(kind @ ("textDocument/prepareRename" | "textDocument/rename")) => {
+                        if let Some(id) = id {
+                            let result = text_document_uri(&message)
+                                .and_then(|uri| documents.get(&uri))
+                                .and_then(|doc| named_rename::request(
+                                    &doc.text, &message, kind == "textDocument/prepareRename",
+                                ))
+                                .unwrap_or(Value::Null);
+                            write_response(&mut writer, id, result)?;
+                        }
+                    }
                     Some(kind @ ("textDocument/completion" | "textDocument/signatureHelp")) => {
                         if let Some(id) = id {
                             let result = text_document_uri(&message)
