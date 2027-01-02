@@ -1,4 +1,5 @@
 mod framing;
+mod named_calls;
 mod watcher;
 
 use framing::{read_message, write_message};
@@ -113,6 +114,8 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                                     "capabilities": {
                                         "positionEncoding": "utf-16",
                                         "codeActionProvider": true,
+                                        "completionProvider": {"triggerCharacters": [":", " "]},
+                                        "signatureHelpProvider": {"triggerCharacters": [" ", ":", "="]},
                                         "textDocumentSync": {
                                             "openClose": true,
                                             "change": 1,
@@ -145,6 +148,15 @@ pub fn run_stdio(command: CompilerCommand) -> io::Result<i32> {
                         break;
                     }
                     Some("$/cancelRequest") => {}
+                    Some(kind @ ("textDocument/completion" | "textDocument/signatureHelp")) => {
+                        if let Some(id) = id {
+                            let result = text_document_uri(&message)
+                                .and_then(|uri| documents.get(&uri))
+                                .and_then(|doc| named_calls::suggest(&doc.text, &message, kind))
+                                .unwrap_or(Value::Null);
+                            write_response(&mut writer, id, result)?;
+                        }
+                    }
                     Some("textDocument/codeAction") => {
                         if let Some(id) = id {
                             write_response(
